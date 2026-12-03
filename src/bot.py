@@ -53,12 +53,12 @@ from src.analysis import (
 from src.logger import get_logger
 from src.pipeline import run_pipeline
 from src.telegram import format_status
+from src.users import MODES, get_mode, load_allowed, save_allowed, set_mode
 
 logger = get_logger("bot")
 KST = ZoneInfo("Asia/Seoul")
 
 API_BASE = "https://api.telegram.org/bot{token}"
-ALLOWED_PATH = ROOT / "allowed_users.json"
 
 # Cache lifetimes. The history fetch is 18 years of SPY/VIX/F&G/AAII and is slow on
 # the Pi, and Yahoo may throttle repeated pulls when several users ask in a row.
@@ -75,6 +75,7 @@ HELP_TEXT = """🤖 *bottom_radar 명령어*
 `/indicator vix` — 지표 전체 역사 강력 발화
    사용 가능: vix · rsi · drawdown · fear\\_greed · aaii
 `/about` — 봇 소개
+`/settings` — 브리핑 받기 설정 (매일 / 3점 이상만 / 끄기)
 `/myid` — 내 채팅 ID 확인
 
 *지표 한 줄 요약* (각 0~3점, 합산 15점 만점)
@@ -145,11 +146,14 @@ def get_updates(token: str, offset: Optional[int], timeout: int = 30) -> dict:
     return r.json()
 
 
-def send(token: str, chat_id: str, text: str, parse_mode: Optional[str] = "Markdown") -> dict:
+def send(token: str, chat_id: str, text: str, parse_mode: Optional[str] = "Markdown",
+         reply_markup: Optional[dict] = None) -> dict:
     url = f"{API_BASE.format(token=token)}/sendMessage"
     payload = {"chat_id": chat_id, "text": text}
     if parse_mode:
         payload["parse_mode"] = parse_mode
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
     r = requests.post(url, json=payload, timeout=20)
     if not r.ok:
         # Markdown parsing can fail on special chars — retry as plain text once.
@@ -166,6 +170,7 @@ BOT_COMMANDS = [
     ("freq", "지표별 1년에 몇 일 점수가 나오는지"),
     ("year", "연도별 강력 발화 (예: /year 2022)"),
     ("indicator", "지표별 역사 (예: /indicator vix)"),
+    ("settings", "브리핑 받기 설정"),
     ("help", "명령어 목록"),
     ("about", "봇 소개"),
 ]
@@ -203,21 +208,6 @@ def history() -> dict:
 
 # ------------------------ Access control ------------------------
 
-def load_allowed() -> dict:
-    """{chat_id: name} of users the owner has allowed."""
-    try:
-        return json.loads(ALLOWED_PATH.read_text())
-    except FileNotFoundError:
-        return {}
-    except Exception:
-        logger.exception("could not read %s", ALLOWED_PATH)
-        return {}
-
-
-def save_allowed(allowed: dict) -> None:
-    ALLOWED_PATH.write_text(json.dumps(allowed, indent=2, ensure_ascii=False) + "\n")
-
-
 def cmd_allow(args: list[str]) -> str:
     if not args or not args[0].lstrip("-").isdigit():
         return "사용법: `/allow 123456789 이름`"
@@ -252,6 +242,49 @@ def _sender_name(msg: dict) -> str:
     if u.get("username"):
         name += f" (@{u['username']})"
     return name or "이름 없음"
+
+
+# ------------------------ Briefing settings ------------------------
+
+def settings_text(chat_id: str) -> str:
+    current = get_mode(chat_id)
+    return (
+        "⚙️ 브리핑 받기 설정\n\n"
+        f"현재: {MODES[current]}\n\n"
+        "· 매일 브리핑: 08:00 · 23:30 에 지표 현황을 항상 받아요\n"
+        "· 3점 이상일 때만: 합산 3점 이상인 시간대에만 받아요\n"
+        "· 끄기: 브리핑을 받지 않아요"
+    )
+
+
+def settings_keyboard(chat_id: str) -> dict:
+    current = get_mode(chat_id)
+    return {"inline_keyboard": [
+        [{"text": ("✅ " if mode == current else "") + label, "callback_data": f"mode:{mode}"}]
+        for mode, label in MODES.items()
+    ]}
+
+
+def handle_callback(token: str, cq: dict, is_allowed: Callable[[str], bool]) -> None:
+    """Button press on the /settings keyboard."""
+    msg = cq.get("message") or {}
+    chat = str(msg.get("chat", {}).get("id", ""))
+    data = cq.get("data", "")
+    note = ""
+    if is_allowed(chat) and data.startswith("mode:") and data[5:] in MODES:
+        set_mode(chat, data[5:])
+        note = "저장됐어요"
+        logger.info("chat %s set briefing mode=%s", chat, data[5:])
+        requests.post(
+            f"{API_BASE.format(token=token)}/editMessageText",
+            json={"chat_id": chat, "message_id": msg.get("message_id"),
+                  "text": settings_text(chat), "reply_markup": settings_keyboard(chat)},
+            timeout=20,
+        )
+    requests.post(
+        f"{API_BASE.format(token=token)}/answerCallbackQuery",
+        json={"callback_query_id": cq["id"], "text": note}, timeout=20,
+    )
 
 
 # ------------------------ Command handlers ------------------------
@@ -376,6 +409,13 @@ def main() -> int:
                 continue
             for upd in data.get("result", []):
                 offset = upd["update_id"] + 1
+                if "callback_query" in upd:
+                    try:
+                        handle_callback(token, upd["callback_query"],
+                                        lambda c: c == str(chat_id) or c in load_allowed())
+                    except Exception:
+                        logger.exception("callback failed")
+                    continue
                 msg = upd.get("message") or upd.get("edited_message") or {}
                 text = msg.get("text", "")
                 sender_chat = msg.get("chat", {}).get("id")
@@ -400,6 +440,13 @@ def main() -> int:
                     continue
 
                 logger.info("command from %s: %s", "owner" if is_owner else sender, text)
+                if text.split()[0].split("@")[0].lower() == "/settings":
+                    try:
+                        send(token, sender, settings_text(sender), None,
+                             reply_markup=settings_keyboard(sender))
+                    except Exception:
+                        logger.exception("settings send failed")
+                    continue
                 try:
                     reply = handle_command(text, is_owner=is_owner, chat_id=sender)
                 except Exception as e:
