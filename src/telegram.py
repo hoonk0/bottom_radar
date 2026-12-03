@@ -42,8 +42,8 @@ HEADER_BY_LEVEL = {
 }
 
 HIST_NOTE_BY_LEVEL = {
-    STRONG: "_과거 유사 점수(10+) 점등 후 1년 평균 수익률 대략 +25~35%_",
-    ALERT: "_과거 유사 점수(6~9) 점등 후 1년 평균 수익률 대략 +14~18%_",
+    STRONG: "_여러 지표가 동시에 극단 — 과거 큰 바닥에서 나온 점수대._",
+    ALERT: "_여러 지표가 함께 점등 — 매수 검토 구간._",
     WATCH: "_단일 지표가 +3 강력 — 일반 조정일 수도 깊은 약세 입구일 수도. 추적 권장._",
     NOTICE: "_여러 지표가 살짝 점등 — 일반 5~7% 조정 수준. 추적만 권장, 매수는 일러._",
     NORMAL: "",
@@ -72,6 +72,7 @@ def format_message(
     total: TotalScore,
     today: datetime,
     snapshots: Optional[List[Snapshot]] = None,
+    forward_note: str = "",
 ) -> str:
     header = HEADER_BY_LEVEL.get(total.level, HEADER_BY_LEVEL[NORMAL])
     date_line = f"_{today.strftime('%Y-%m-%d')} KST_"
@@ -97,6 +98,9 @@ def format_message(
     if note:
         lines.append("")
         lines.append(note)
+    if forward_note:
+        lines.append("")
+        lines.append(forward_note)
 
     if total.failed_fetches:
         lines.append("")
@@ -107,11 +111,17 @@ def format_message(
     return "\n".join(lines)
 
 
-def format_status(title: str, total: TotalScore, snapshots: Optional[List[Snapshot]] = None) -> str:
+def format_status(
+    title: str,
+    total: TotalScore,
+    snapshots: Optional[List[Snapshot]] = None,
+    banner: str = "",
+) -> str:
     """Current-score summary used by /status and the scheduled briefing."""
-    lines = [
-        title,
-        "",
+    lines = [title, ""]
+    if banner:
+        lines += [banner, ""]
+    lines += [
         f"*합산: {total.total} / {MAX_SCORE}  "
         f"{LEVEL_EMOJI[total.level]} {LEVEL_LABEL_KO[total.level]}({total.level.upper()})*",
         "",

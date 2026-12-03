@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from src.analysis import forward_note_for_level
 from src.logger import get_logger
 from src.pipeline import run_pipeline
 from src.state import State, should_notify, update_state
@@ -64,7 +65,8 @@ def main() -> int:
     # the alert and the next run would not retry it.
     sent = False
     if total.notify and notify:
-        message = format_message(total, today_kst, snapshots=result.snapshots)
+        message = format_message(total, today_kst, snapshots=result.snapshots,
+                                 forward_note=forward_note_for_level(total.level))
         logger.info("--- message preview ---\n%s\n-----------------------", message)
         if dry_run:
             logger.info("DRY_RUN=1 set — skipping telegram send")

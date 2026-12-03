@@ -75,7 +75,7 @@ HELP_TEXT = """🤖 *bottom_radar 명령어*
 `/indicator vix` — 지표 전체 역사 강력 발화
    사용 가능: vix · rsi · drawdown · fear\\_greed · aaii
 `/about` — 봇 소개
-`/settings` — 브리핑 받기 설정 (매일 / 3점 이상만 / 끄기)
+`/settings` — 아침 브리핑 설정 (매일 / 3점 이상만 / 끄기)
 `/myid` — 내 채팅 ID 확인
 
 *지표 한 줄 요약* (각 0~3점, 합산 15점 만점)
@@ -251,8 +251,8 @@ def settings_text(chat_id: str) -> str:
     return (
         "⚙️ 브리핑 받기 설정\n\n"
         f"현재: {MODES[current]}\n\n"
-        "· 매일 브리핑: 08:00 · 23:30 에 지표 현황을 항상 받아요\n"
-        "· 3점 이상일 때만: 합산 3점 이상인 시간대에만 받아요\n"
+        "· 아침마다 받기: 매일 08:00 지표 현황을 받아요\n"
+        "· 3점 이상일 때만: 합산 3점 이상인 아침에만 받아요\n"
         "· 끄기: 브리핑을 받지 않아요"
     )
 

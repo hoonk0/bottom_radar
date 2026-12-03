@@ -474,3 +474,61 @@ def format_frequency_report(scores: pd.DataFrame) -> str:
         "_알람 횟수가 아니라 해당 점수였던 날 수예요. 알람은 7거래일 쿨다운이 있어 훨씬 적게 옵니다._",
     ]
     return "\n".join(lines)
+
+
+# ----- "Buy today → 1 year later" stats by total level -----
+
+@dataclass
+class ForwardStats:
+    level: str
+    days: int
+    average: float
+    win_rate: float      # 0..1
+    worst: float
+    baseline: float      # average over NORMAL days, for comparison
+    since_year: int
+
+
+def forward_return_by_level(data: dict, days_forward: int = TRADING_DAYS_PER_YEAR) -> dict:
+    """SPY 1-year forward return for past days grouped by total level.
+
+    CNN F&G history only starts in 2021, so to cover 2008/2020-style crashes the total
+    is rebuilt from the other four indicators and scaled from 12 to 15 points."""
+    scores = daily_scores(data).drop(columns="fear_greed").dropna()
+    total = (scores.sum(axis=1) * score_mod.MAX_SCORE / 12).round().astype(int)
+    strong = (scores == 3).any(axis=1)
+    levels = pd.Series([score_mod.determine_level(t, s) for t, s in zip(total, strong)],
+                       index=scores.index)
+    spy = data["spy"]
+    fwd = ((spy.shift(-days_forward) / spy - 1.0) * 100.0).reindex(scores.index)
+    df = pd.DataFrame({"level": levels, "fwd": fwd}).dropna()
+    baseline = float(df.fwd[df.level == score_mod.NORMAL].mean())
+    since = int(df.index[0].year)
+    out = {}
+    for lv, grp in df.groupby("level"):
+        out[lv] = ForwardStats(lv, len(grp), float(grp.fwd.mean()), float((grp.fwd > 0).mean()),
+                               float(grp.fwd.min()), baseline, since)
+    return out
+
+
+def format_forward_note(stats: Optional[ForwardStats]) -> str:
+    if stats is None:
+        return ""
+    name = f"{score_mod.LEVEL_EMOJI[stats.level]} {score_mod.LEVEL_LABEL_KO[stats.level]}"
+    return "\n".join([
+        "📈 *지금 사면 1년 후는?*",
+        f"{stats.since_year}년 이후 같은 단계({name})였던 날 SPY를 샀다면:",
+        f"· 평균 *{stats.average:+.1f}%* · 오른 확률 *{stats.win_rate * 100:.0f}%*",
+        f"· 가장 나빴을 때 {stats.worst:+.1f}% ({stats.days}일 기준)",
+        f"· 참고: 평소(정상) 날 샀다면 평균 {stats.baseline:+.1f}%",
+    ])
+
+
+def forward_note_for_level(level: str) -> str:
+    """Fetch history and format the 1-year note for `level`. Returns "" on any failure
+    so a history hiccup never blocks an alert."""
+    try:
+        data = fetch_all(2008, datetime.now().year, log=lambda *_: None)
+        return format_forward_note(forward_return_by_level(data).get(level))
+    except Exception:
+        return ""

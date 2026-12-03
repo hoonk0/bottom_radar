@@ -1,8 +1,8 @@
-"""Scheduled status briefing — posts the current 5-indicator scores regardless of level.
+"""Scheduled morning briefing — posts the current 5-indicator scores.
 
 Separate from the crisis alert (src/main.py): no cooldown, no state. Meant to run from
-cron twice a day, e.g. 08:00 KST (after the US close) and 23:30 KST (just after the
-US open, when VIX/F&G and SPY's last bar are live intraday values).
+cron at 08:00 KST, after the US close, so every value is a final close. At 3+ points the
+message gets a banner and the historical "buy today → 1 year later" stats.
 
 Targets: the owner (first TELEGRAM_CHAT_ID) and every allowed bot user, each filtered by
 their /settings mode (src/users.py). Extra targets such as a channel can be listed in
@@ -15,10 +15,12 @@ import sys
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from src.analysis import forward_note_for_level
+from src.indicators.score import LEVEL_EMOJI, LEVEL_LABEL_KO
 from src.logger import get_logger
 from src.pipeline import run_pipeline
 from src.telegram import format_status, send_error, send_telegram
-from src.users import load_allowed, wants_briefing
+from src.users import ALERT_MIN_SCORE, load_allowed, wants_briefing
 
 KST = ZoneInfo("Asia/Seoul")
 logger = get_logger()
@@ -26,11 +28,22 @@ logger = get_logger()
 FOOTER = "_/settings 받기 설정 · /guide 지표 설명_"
 
 
-def build_title(now: datetime) -> str:
+def build_title(now: datetime, total) -> str:
     stamp = now.strftime("%m/%d %H:%M")
-    if 4 <= now.hour < 16:
-        return f"🌅 *아침 지표 브리핑* — _{stamp} KST, 미국장 마감 기준_"
-    return f"🌙 *밤 지표 브리핑* — _{stamp} KST, 미국장 장중 기준_"
+    if total.total >= ALERT_MIN_SCORE:
+        level = f"{LEVEL_EMOJI[total.level]} {LEVEL_LABEL_KO[total.level]} {total.total}점"
+        return f"🚨🚨 *아침 지표 브리핑 — {level}* 🚨🚨\n_{stamp} KST, 미국장 마감 기준_"
+    return f"🌅 *아침 지표 브리핑* — _{stamp} KST, 미국장 마감 기준_"
+
+
+def build_banner(total) -> str:
+    if total.total < ALERT_MIN_SCORE:
+        return ""
+    return (
+        "━━━━━━━━━━━━━━━\n"
+        f"⚠️ *{ALERT_MIN_SCORE}점 이상 — 바닥 신호 구간이에요*\n"
+        "━━━━━━━━━━━━━━━"
+    )
 
 
 def main() -> int:
@@ -55,7 +68,13 @@ def main() -> int:
     logger.info("score=%d → briefing to %d of %d users + %d extra", score,
                 len(chat_ids) - len([c for c in extra if c not in users]), len(users), len(extra))
 
-    message = format_status(build_title(datetime.now(KST)), result.total, result.snapshots)
+    total = result.total
+    message = format_status(build_title(datetime.now(KST), total), total, result.snapshots,
+                            banner=build_banner(total))
+    if score >= ALERT_MIN_SCORE:
+        note = forward_note_for_level(total.level)
+        if note:
+            message += "\n\n" + note
     message += "\n\n" + FOOTER
     logger.info("--- briefing ---\n%s\n----------------", message)
     if dry_run or not token or not chat_ids:

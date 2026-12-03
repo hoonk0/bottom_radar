@@ -17,15 +17,15 @@ SUBSCRIPTIONS_PATH = ROOT / "subscriptions.json"
 
 logger = get_logger()
 
-DAILY = "daily"   # every briefing
-ALERT = "alert"   # only briefings where the total score is >= ALERT_MIN_SCORE
+DAILY = "daily"   # every morning briefing
+ALERT = "alert"   # only mornings where the total score is >= ALERT_MIN_SCORE
 OFF = "off"       # no briefings
 DEFAULT_MODE = DAILY
 ALERT_MIN_SCORE = 3
 
 MODES = {
-    DAILY: "매일 브리핑 (08:00 · 23:30)",
-    ALERT: f"{ALERT_MIN_SCORE}점 이상일 때만",
+    DAILY: "아침마다 받기 (08:00)",
+    ALERT: f"{ALERT_MIN_SCORE}점 이상일 때만 받기 (08:00)",
     OFF: "브리핑 끄기",
 }
 
