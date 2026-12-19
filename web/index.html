@@ -64,7 +64,7 @@
   summary { cursor: pointer; color: var(--text-2); padding: 6px 0; }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   th, td { text-align: right; padding: 4px 10px; border-bottom: 1px solid var(--grid); }
-  th:first-child, td:first-child, th:nth-child(5), td:nth-child(5) { text-align: left; }
+  th:first-child, td:first-child, #daily th:nth-child(5), #daily td:nth-child(5) { text-align: left; }
   .tablewrap { overflow-x: auto; }
   .tfilter { margin: 4px 0 10px; color: var(--text-2); }
   .tfilter select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
@@ -97,12 +97,17 @@
   <div class="card chart"><h2>나스닥 종합</h2><p class="note">종가</p>
     <svg id="c-ixic" height="200" tabindex="0" role="img" aria-label="나스닥 종합지수 종가 추이"></svg></div>
 
+  <div class="card chart"><h2>이 점수 이상일 때 샀다면 — 1년 후 SPY</h2>
+    <p class="note" id="stats-note"></p>
+    <div class="tablewrap"><table><thead><tr><th>조건</th><th>해당 일수</th><th>1년 후 평균</th><th>승률 (오른 비율)</th><th>가장 좋았을 때</th><th>가장 나빴을 때</th></tr></thead><tbody id="stats"></tbody></table></div>
+  </div>
+
   <details class="card" open><summary>날짜별 점수와 SPY 가격 (선택 기간, 최신순)</summary>
     <div class="tfilter"><label>표시할 날: <select id="minscore">
       <option value="0">전체</option><option value="1">점수 1점 이상</option><option value="3">3점 이상</option>
       <option value="5">5점 이상 (경계)</option><option value="8">8점 이상 (강력)</option></select></label>
       <span id="tcount"></span> · 점수는 12점 만점(지표 4개 × 3점). 지표 데이터가 없는 날은 있는 지표만으로 12점 만점에 맞춰 비율 환산하고 * 로 표시. 1년 후 SPY는 그날 종가 대비 252거래일 뒤 종가의 등락률.</div>
-    <div class="tablewrap"><table><thead><tr><th>날짜</th><th>SPY 종가</th><th>1년 후 SPY</th><th>점수 (12점 만점)</th><th>단계</th><th>VIX</th><th>RSI</th><th>낙폭</th><th>F&amp;G</th></tr></thead><tbody id="tbody"></tbody></table></div>
+    <div class="tablewrap"><table id="daily"><thead><tr><th>날짜</th><th>SPY 종가</th><th>1년 후 SPY</th><th>점수 (12점 만점)</th><th>단계</th><th>VIX</th><th>RSI</th><th>낙폭</th><th>F&amp;G</th></tr></thead><tbody id="tbody"></tbody></table></div>
   </details>
   <p class="foot" id="foot"></p>
 </main>
@@ -304,6 +309,23 @@ function main() {
   }
   // SPY return 252 trading days later (same definition as the Telegram 1-year stats).
   const fwd1y = i => { const j = i + 252; if (j > last) return '진행 중'; const r = (D.spy[j] / D.spy[i] - 1) * 100; return (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%'; };
+  // Buy-at-score stats over the whole history (every day at or above the score, SPY 252 trading days later).
+  (function () {
+    const pct = r => (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%';
+    const rows = [['전체 (아무 날이나)', -1], ['3점 이상', 3], ['6점 이상', 6], ['9점 이상', 9], ['12점 (만점)', 12]];
+    for (const [label, min] of rows) {
+      let n = 0, sum = 0, win = 0, best = -Infinity, worst = Infinity;
+      for (let i = 0; i + 252 <= last; i++) {
+        const sc = s12(i); if (!sc || sc.v < min || D.spy[i] == null || D.spy[i + 252] == null) continue;
+        const r = (D.spy[i + 252] / D.spy[i] - 1) * 100; n++; sum += r; if (r > 0) win++; best = Math.max(best, r); worst = Math.min(worst, r);
+      }
+      const tr = document.createElement('tr');
+      (n ? [label, n.toLocaleString() + '일', pct(sum / n), (win / n * 100).toFixed(0) + '%', pct(best), pct(worst)] : [label, '0일', '–', '–', '–', '–'])
+        .forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.append(td); });
+      $('stats').append(tr);
+    }
+    $('stats-note').textContent = `${D.dates[0].slice(0, 4)}년부터 1년 뒤 결과가 나온 모든 날(~${D.dates[last - 252]}) 기준. 점수가 그 값 이상이었던 모든 날에 SPY를 종가로 샀다고 가정하고 252거래일 뒤 종가와 비교. 기간 선택과 무관하게 전체 기록으로 계산.`;
+  })();
   function renderTable() {
     const tb = $('tbody'); tb.replaceChildren();
     const min = +$('minscore').value, CAP = 1000; let shown = 0, match = 0;
