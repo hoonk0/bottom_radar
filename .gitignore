@@ -15,3 +15,6 @@ htmlcov/
 !data/aaii_sentiment.xls
 allowed_users.json
 subscriptions.json
+
+# built by scripts/export_web.py (CI publishes it)
+web/data.js

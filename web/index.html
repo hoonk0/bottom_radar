@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bottom_radar — 바닥 신호 점수</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff;
+    --text: #191919; --text-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
+    --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
+    --up: #006c10; --down: #dc3c3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919;
+      --text: #efefef; --text-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+      --up: #53c556; --down: #eb6263;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text);
+         font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; margin: 0; }
+  .sub { color: var(--text-2); margin: 2px 0 20px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .tile .k { color: var(--text-2); font-size: 13px; }
+  .tile .v { font-size: 30px; font-weight: 650; line-height: 1.2; }
+  .tile .v small { font-size: 15px; font-weight: 500; color: var(--text-2); }
+  .tile .d { font-size: 13px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .inds { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 4px 20px; margin-bottom: 20px; }
+  .ind { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--grid); }
+  .ind .n { color: var(--text-2); }
+  .ind b { font-variant-numeric: tabular-nums; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
+  .filters button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border);
+                    border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+  .filters button[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
+  .filters .range { color: var(--text-2); margin-left: 8px; font-size: 13px; }
+  .chart { margin-bottom: 12px; position: relative; }
+  .chart h2 { font-size: 14px; margin: 0; }
+  .chart .note { color: var(--text-2); font-size: 12.5px; margin: 0 0 6px; }
+  .chart svg { display: block; width: 100%; touch-action: pan-y; outline-offset: 4px; }
+  svg text { fill: var(--text-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  #tip { position: fixed; pointer-events: none; z-index: 10; display: none; min-width: 190px;
+         background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+         box-shadow: 0 4px 16px rgba(0,0,0,.18); padding: 8px 10px; font-size: 13px; }
+  #tip .date { color: var(--text-2); margin-bottom: 4px; }
+  #tip .row { display: flex; align-items: center; gap: 8px; }
+  #tip .key { width: 12px; height: 0; border-top: 2px solid; flex: none; }
+  #tip .row b { font-variant-numeric: tabular-nums; }
+  #tip .row span.l { color: var(--text-2); margin-left: auto; padding-left: 12px; }
+  #tip .extra { color: var(--text-2); font-size: 12px; margin-top: 4px; border-top: 1px solid var(--grid); padding-top: 4px; }
+  details { margin-top: 4px; }
+  summary { cursor: pointer; color: var(--text-2); padding: 6px 0; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 4px 10px; border-bottom: 1px solid var(--grid); }
+  th:first-child, td:first-child, th:nth-child(3), td:nth-child(3) { text-align: left; }
+  th { color: var(--text-2); font-weight: 500; }
+  .foot { color: var(--text-2); font-size: 12.5px; margin-top: 20px; }
+  .warn { color: var(--text); background: color-mix(in srgb, var(--warning) 18%, var(--surface));
+          border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>bottom_radar — 바닥 신호 점수</h1>
+  <p class="sub" id="asof"></p>
+  <div class="warn" id="warn"></div>
+
+  <div class="tiles">
+    <div class="card tile"><div class="k">합산 점수</div><div class="v" id="t-score"></div><div class="d" id="t-level"></div></div>
+    <div class="card tile"><div class="k">S&amp;P 500</div><div class="v" id="t-gspc"></div><div class="d" id="t-gspc-d"></div></div>
+    <div class="card tile"><div class="k">나스닥 종합</div><div class="v" id="t-ixic"></div><div class="d" id="t-ixic-d"></div></div>
+  </div>
+  <div class="card inds" id="inds"></div>
+
+  <div class="filters" id="filters"><span class="range" id="range"></span></div>
+
+  <div class="card chart"><h2>합산 점수 (0~15)</h2>
+    <p class="note">3점 이상 사전경보 · 6점 이상 경계 · 10점 이상 강력. 2021년 이전은 F&amp;G 기록이 없어 4개 지표 점수를 15점 만점으로 환산.</p>
+    <svg id="c-score" height="200" tabindex="0" role="img" aria-label="일별 합산 점수 추이. 좌우 화살표로 날짜 이동"></svg></div>
+  <div class="card chart"><h2>S&amp;P 500</h2><p class="note">종가</p>
+    <svg id="c-gspc" height="200" tabindex="0" role="img" aria-label="S&P 500 종가 추이"></svg></div>
+  <div class="card chart"><h2>나스닥 종합</h2><p class="note">종가</p>
+    <svg id="c-ixic" height="200" tabindex="0" role="img" aria-label="나스닥 종합지수 종가 추이"></svg></div>
+
+  <details class="card"><summary>표로 보기 (선택 기간, 최신순 최대 300일)</summary>
+    <table><thead><tr><th>날짜</th><th>점수</th><th>단계</th><th>S&amp;P 500</th><th>나스닥</th></tr></thead><tbody id="tbody"></tbody></table>
+  </details>
+  <p class="foot" id="foot"></p>
+</main>
+<div id="tip" role="status"></div>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  const D = window.RADAR_DATA;
+  if (!D) { document.getElementById('asof').textContent = 'data.js 가 없습니다 — python -m scripts.export_web 를 먼저 실행하세요.'; return; }
+  const N = D.dates.length, last = N - 1;
+  const NS = 'http://www.w3.org/2000/svg';
+  const LEVEL = {
+    normal: ['정상', '⚪', 'var(--text-2)'], notice: ['사전경보', '🟢', 'var(--good)'],
+    watch: ['주의', '🟡', 'var(--warning)'], alert: ['경계', '🟠', 'var(--serious)'],
+    strong: ['강력', '🔴', 'var(--critical)'],
+  };
+  const INDS = [['vix', 'VIX'], ['rsi', 'SPY RSI(14)'], ['drawdown', 'SPY 1y 낙폭'], ['fear_greed', 'CNN F&G'], ['aaii', 'AAII 약세']];
+  const $ = id => document.getElementById(id);
+  const num = (v, d = 2) => v == null ? '–' : v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const rawFmt = (k, v) => v == null ? '–' : (k === 'drawdown' || k === 'aaii') ? (v * 100).toFixed(1) + '%' : k === 'fear_greed' ? v.toFixed(0) : k === 'rsi' ? v.toFixed(1) : v.toFixed(2);
+  const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+
+  // ---- tiles ----
+  $('asof').textContent = `${D.dates[last]} 미국장 마감 기준 · 2008년부터 ${N.toLocaleString()}거래일`;
+  $('t-score').innerHTML = ''; $('t-score').append(String(D.total[last]), Object.assign(document.createElement('small'), { textContent: ' / ' + D.max_score }));
+  const lv = LEVEL[D.level[last]];
+  $('t-level').textContent = `${lv[1]} ${lv[0]} (${D.level[last].toUpperCase()})`;
+  for (const k of ['gspc', 'ixic']) {
+    const a = D[k][last], b = D[k][last - 1];
+    $('t-' + k).textContent = num(a);
+    if (a != null && b != null) {
+      const ch = (a / b - 1) * 100, d = $('t-' + k + '-d');
+      d.textContent = `${ch >= 0 ? '▲' : '▼'} 전일 대비 ${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%`;
+      d.className = 'd ' + (ch >= 0 ? 'up' : 'down');
+    }
+  }
+  for (const [k, name] of INDS) {
+    const row = document.createElement('div'); row.className = 'ind';
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = name;
+    const v = document.createElement('b'); const s = D.sub[k][last];
+    v.textContent = `${rawFmt(k, D.raw[k][last])}  (+${s == null ? '–' : s})`;
+    row.append(n, v); $('inds').append(row);
+  }
+  if (D.aaii_as_of) {
+    const age = (new Date(D.dates[last]) - new Date(D.aaii_as_of)) / 864e5;
+    if (age > 21) { $('warn').style.display = 'block'; $('warn').textContent = `⚠️ AAII 설문 데이터가 ${D.aaii_as_of} 에서 멈춰 있습니다 (${Math.round(age)}일 전). 그 이후 AAII 점수는 마지막 값으로 계산됩니다.`; }
+  }
+  $('foot').textContent = `데이터 생성: ${D.generated.replace('T', ' ').slice(0, 16)} UTC · 출처: Yahoo Finance, CNN, AAII · 투자 판단의 책임은 본인에게 있습니다.`;
+
+  // ---- range ----
+  const SINCE = '2026-09-01';  // default view: from September 2026
+  let sinceIdx = D.dates.findIndex(d => d >= SINCE); if (sinceIdx < 0) sinceIdx = Math.max(0, N - 63);
+  const PRESETS = [['2026년 9월~', N - sinceIdx], ['3개월', 63], ['1년', 252], ['5년', 1260], ['전체', N]];
+  let a = sinceIdx, b = last, hover = null;
+  PRESETS.forEach(([label, days], pi) => {
+    const btn = document.createElement('button'); btn.textContent = label; btn.type = 'button';
+    btn.setAttribute('aria-pressed', pi === 0);
+    btn.onclick = () => { a = Math.max(0, N - days); hover = null; hideTip();
+      document.querySelectorAll('#filters button').forEach(x => x.setAttribute('aria-pressed', x === btn)); render(); };
+    $('filters').insertBefore(btn, $('range'));
+  });
+
+  // ---- charts ----
+  const M = { l: 8, r: 58, t: 10, b: 22 };
+  const CHARTS = [
+    { id: 'c-score', key: 'total', color: 'var(--series-1)', step: true, name: '합산 점수' },
+    { id: 'c-gspc', key: 'gspc', color: 'var(--series-2)', name: 'S&P 500' },
+    { id: 'c-ixic', key: 'ixic', color: 'var(--series-3)', name: '나스닥 종합' },
+  ];
+  function niceTicks(lo, hi, n) {
+    const span = hi - lo || 1, raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw);
+    const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(v);
+    return out;
+  }
+  function xTicks() {
+    const span = b - a, out = [], byYear = span > 520; let prev = null;
+    const stride = byYear ? Math.ceil(span / 252 / 8) : Math.max(1, Math.ceil(span / 21 / 7));
+    for (let i = a; i <= b; i++) {
+      const key = byYear ? D.dates[i].slice(0, 4) : D.dates[i].slice(0, 7);
+      if (key !== prev) { if (prev !== null) out.push([i, key]); prev = key; }
+    }
+    return out.filter(([, key]) => (byYear ? +key : +key.slice(5) + 12 * +key.slice(0, 4)) % stride === 0)
+              .map(([i, key]) => [i, byYear ? key : key.slice(2).replace('-', '/')]);
+  }
+  function draw(c) {
+    const svg = $(c.id); svg.replaceChildren();
+    const W = svg.clientWidth, H = +svg.getAttribute('height');
+    const pw = W - M.l - M.r, ph = H - M.t - M.b, vals = D[c.key];
+    const x = i => M.l + (b === a ? pw / 2 : (i - a) / (b - a) * pw);
+    let lo, hi, ticks;
+    if (c.step) { lo = 0; hi = D.max_score; ticks = [0, 3, 6, 10, 15]; }
+    else {
+      lo = Infinity; hi = -Infinity;
+      for (let i = a; i <= b; i++) if (vals[i] != null) { lo = Math.min(lo, vals[i]); hi = Math.max(hi, vals[i]); }
+      const pad = (hi - lo) * 0.06 || 1; lo -= pad; hi += pad; ticks = niceTicks(lo, hi, 4);
+    }
+    const y = v => M.t + (1 - (v - lo) / (hi - lo)) * ph;
+    c.x = x; c.y = y; c.pw = pw;
+    const tierName = { 3: '사전경보', 6: '경계', 10: '강력' };
+    for (const t of ticks) {
+      svg.append(el('line', { x1: M.l, x2: M.l + pw, y1: y(t), y2: y(t), stroke: t === lo ? 'var(--axis)' : 'var(--grid)', 'stroke-width': 1 }));
+      svg.append(el('text', { x: M.l + pw + 6, y: y(t) + 4 }, c.step ? (tierName[t] ? `${t} ${tierName[t]}` : t) : num(t, 0)));
+    }
+    for (const [i, label] of xTicks()) {
+      svg.append(el('line', { x1: x(i), x2: x(i), y1: M.t + ph, y2: M.t + ph + 4, stroke: 'var(--axis)' }));
+      svg.append(el('text', { x: x(i), y: H - 5, 'text-anchor': 'middle' }, label));
+    }
+    if (c.step) {  // where five-indicator scoring starts
+      const f = D.five.indexOf(true);
+      if (f > a && f <= b) {
+        svg.append(el('line', { x1: x(f), x2: x(f), y1: M.t, y2: M.t + ph, stroke: 'var(--axis)', 'stroke-dasharray': '3 3' }));
+        svg.append(el('text', { x: x(f) + 5, y: M.t + 10 }, 'F&G 포함 →'));
+      }
+    }
+    let d = '', pen = false, py = 0;
+    for (let i = a; i <= b; i++) {
+      const v = vals[i]; if (v == null) { pen = false; continue; }
+      const X = x(i).toFixed(1), Y = y(v).toFixed(1);
+      d += !pen ? `M${X} ${Y}` : c.step ? `H${X}${Y !== py ? 'V' + Y : ''}` : `L${X} ${Y}`;
+      pen = true; py = Y;
+    }
+    if (c.step && d) svg.append(el('path', { d: `${d}V${y(0)}H${x(a)}Z`, fill: c.color, opacity: 0.12 }));
+    svg.append(el('path', { d, fill: 'none', stroke: c.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    c.cross = el('g', { visibility: 'hidden' });
+    c.cross.append(el('line', { y1: M.t, y2: M.t + ph, stroke: 'var(--text-2)', 'stroke-width': 1 }),
+                   el('circle', { r: 4, fill: c.color, stroke: 'var(--surface)', 'stroke-width': 2 }));
+    svg.append(c.cross);
+  }
+  function setHover(i, px, py) {
+    hover = i;
+    for (const c of CHARTS) {
+      const v = D[c.key][i], X = c.x(i);
+      c.cross.setAttribute('visibility', 'visible');
+      c.cross.firstChild.setAttribute('x1', X); c.cross.firstChild.setAttribute('x2', X);
+      c.cross.lastChild.setAttribute('cx', X);
+      c.cross.lastChild.setAttribute('visibility', v == null ? 'hidden' : 'inherit');
+      if (v != null) c.cross.lastChild.setAttribute('cy', c.y(v));
+    }
+    const tip = $('tip'); tip.replaceChildren();
+    const date = document.createElement('div'); date.className = 'date'; date.textContent = D.dates[i]; tip.append(date);
+    for (const c of CHARTS) {
+      const row = document.createElement('div'); row.className = 'row';
+      const key = document.createElement('span'); key.className = 'key'; key.style.borderColor = c.color;
+      const val = document.createElement('b'), lab = document.createElement('span'); lab.className = 'l';
+      const v = D[c.key][i];
+      val.textContent = c.step ? `${v} / ${D.max_score}  ${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}` : num(v);
+      lab.textContent = c.name; row.append(key, val, lab); tip.append(row);
+    }
+    const extra = document.createElement('div'); extra.className = 'extra';
+    extra.textContent = INDS.map(([k, n]) => `${n.replace('SPY ', '')} ${rawFmt(k, D.raw[k][i])}`).join(' · ')
+      + (D.five[i] ? '' : ' (F&G 없음, 4지표 환산)');
+    tip.append(extra);
+    tip.style.display = 'block';
+    const r = tip.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, px + 14 + r.width > innerWidth ? px - r.width - 14 : px + 14)) + 'px';
+    tip.style.top = Math.max(8, Math.min(innerHeight - r.height - 8, py + 14)) + 'px';
+  }
+  function hideTip() { $('tip').style.display = 'none'; hover = null; for (const c of CHARTS) if (c.cross) c.cross.setAttribute('visibility', 'hidden'); }
+  for (const c of CHARTS) {
+    const svg = $(c.id);
+    svg.addEventListener('pointermove', e => {
+      const r = svg.getBoundingClientRect();
+      const i = Math.round(a + (e.clientX - r.left - M.l) / c.pw * (b - a));
+      setHover(Math.max(a, Math.min(b, i)), e.clientX, e.clientY);
+    });
+    svg.addEventListener('pointerleave', hideTip);
+    svg.addEventListener('blur', hideTip);
+    svg.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const i = Math.max(a, Math.min(b, (hover == null ? b : hover) + (e.key === 'ArrowLeft' ? -1 : 1)));
+      const r = svg.getBoundingClientRect(); setHover(i, r.left + c.x(i), r.top + 20);
+    });
+  }
+  function renderTable() {
+    const tb = $('tbody'); tb.replaceChildren();
+    for (let i = b; i >= a && i > b - 300; i--) {
+      const tr = document.createElement('tr');
+      [D.dates[i], D.total[i] + (D.five[i] ? '' : '*'), `${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}`, num(D.gspc[i]), num(D.ixic[i])]
+        .forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.append(td); });
+      tb.append(tr);
+    }
+  }
+  function render() {
+    $('range').textContent = `${D.dates[a]} ~ ${D.dates[b]}`;
+    CHARTS.forEach(draw); renderTable();
+  }
+  render();
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { hideTip(); render(); }, 100); });
+})();
+</script>
+</body>
+</html>
