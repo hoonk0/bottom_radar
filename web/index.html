@@ -12,7 +12,7 @@
     --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
     --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
     --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
-    --up: #006c10; --down: #dc3c3d;
+    --up: #006c10; --down: #dc3c3d; --neg: #ec4647;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -21,7 +21,7 @@
       --text: #efefef; --text-2: #9c9c9c;
       --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
       --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
-      --up: #53c556; --down: #eb6263;
+      --up: #53c556; --down: #eb6263; --neg: #eb6263;
     }
   }
   * { box-sizing: border-box; }
@@ -81,6 +81,7 @@
     <div class="card tile"><div class="k">합산 점수</div><div class="v" id="t-score"></div><div class="d" id="t-level"></div></div>
     <div class="card tile"><div class="k">S&amp;P 500</div><div class="v" id="t-gspc"></div><div class="d" id="t-gspc-d"></div></div>
     <div class="card tile"><div class="k">나스닥 종합</div><div class="v" id="t-ixic"></div><div class="d" id="t-ixic-d"></div></div>
+    <div class="card tile" id="tile-kr"><div class="k">서학개미 순매수 (최근 20거래일)</div><div class="v" id="t-kr"></div><div class="d" id="t-kr-d"></div></div>
   </div>
   <div class="card inds" id="inds"></div>
 
@@ -94,8 +95,12 @@
   <div class="card chart"><h2>나스닥 종합</h2><p class="note">종가</p>
     <svg id="c-ixic" height="200" tabindex="0" role="img" aria-label="나스닥 종합지수 종가 추이"></svg></div>
 
+  <div class="card chart" id="card-kr"><h2>서학개미 미국 주식 순매수</h2>
+    <p class="note"><span id="kr-unit"></span> · <span style="color:var(--series-1)">■</span> 위(+) 순매수 · <span style="color:var(--neg)">■</span> 아래(−) 순매도 · 한국예탁결제원 결제일 기준이라 실제 매매보다 1~2일 늦음</p>
+    <svg id="c-kr" height="200" tabindex="0" role="img" aria-label="한국 개인투자자의 미국 주식 순매수 금액 추이"></svg></div>
+
   <details class="card"><summary>표로 보기 (선택 기간, 최신순 최대 300일)</summary>
-    <table><thead><tr><th>날짜</th><th>점수</th><th>단계</th><th>S&amp;P 500</th><th>나스닥</th></tr></thead><tbody id="tbody"></tbody></table>
+    <table><thead><tr><th>날짜</th><th>점수</th><th>단계</th><th>S&amp;P 500</th><th>나스닥</th><th>서학개미 순매수</th></tr></thead><tbody id="tbody"></tbody></table>
   </details>
   <p class="foot" id="foot"></p>
 </main>
@@ -144,7 +149,19 @@
     const age = (new Date(D.dates[last]) - new Date(D.aaii_as_of)) / 864e5;
     if (age > 14) { $('warn').style.display = 'block'; $('warn').textContent = `⚠️ AAII 설문 데이터가 ${D.aaii_as_of} 이후 입력되지 않았습니다 (${Math.round(age)}일 전). 지금 점수는 AAII를 뺀 나머지 지표로 환산한 값입니다.`; }
   }
-  $('foot').textContent = `데이터 생성: ${D.generated.replace('T', ' ').slice(0, 16)} UTC · 출처: Yahoo Finance, CNN, AAII · 투자 판단의 책임은 본인에게 있습니다.`;
+  $('foot').textContent = `데이터 생성: ${D.generated.replace('T', ' ').slice(0, 16)} UTC · 출처: Yahoo Finance, CNN, AAII, 한국예탁결제원(SEIBro) · 투자 판단의 책임은 본인에게 있습니다.`;
+
+  // ---- Korean retail flows ($M) ----
+  const HAS_KR = !!D.kr_buy;
+  const krNet = i => (!HAS_KR || D.kr_buy[i] == null) ? null : D.kr_buy[i] - D.kr_sell[i];
+  const usd = (m, sign) => m == null ? '–' : (sign && m > 0 ? '+' : m < 0 ? '−' : '') + '$' + (Math.abs(m) >= 1000 ? (Math.abs(m) / 1000).toFixed(2) + 'B' : Math.abs(m).toFixed(0) + 'M');
+  if (HAS_KR) {
+    let sum = 0, days = 0, buyDays = 0;
+    for (let i = last; i > last - 20 && i >= 0; i--) { const n = krNet(i); if (n != null) { sum += n; days++; if (n > 0) buyDays++; } }
+    $('t-kr').textContent = usd(sum, true);
+    $('t-kr-d').textContent = `${sum >= 0 ? '▲ 매수 우위' : '▼ 매도 우위'} · ${days}일 중 ${buyDays}일 순매수`;
+    $('t-kr-d').className = 'd ' + (sum >= 0 ? 'up' : 'down');
+  } else { $('tile-kr').remove(); $('card-kr').remove(); }
 
   // ---- range ----
   const SINCE = '2026-09-01';  // default view: from September 2026
@@ -166,6 +183,7 @@
     { id: 'c-gspc', key: 'gspc', color: 'var(--series-2)', name: 'S&P 500' },
     { id: 'c-ixic', key: 'ixic', color: 'var(--series-3)', name: '나스닥 종합' },
   ];
+  if (HAS_KR) CHARTS.push({ id: 'c-kr', key: 'kr_net', bars: true, name: '서학개미 순매수' });
   function niceTicks(lo, hi, n) {
     const span = hi - lo || 1, raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw)));
     const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw);
@@ -226,10 +244,45 @@
                    el('circle', { r: 4, fill: c.color, stroke: 'var(--surface)', 'stroke-width': 2 }));
     svg.append(c.cross);
   }
+  function drawBars(c) {
+    const svg = $(c.id); svg.replaceChildren();
+    const W = svg.clientWidth, H = +svg.getAttribute('height');
+    const pw = W - M.l - M.r, ph = H - M.t - M.b;
+    const x = i => M.l + (b === a ? pw / 2 : (i - a) / (b - a) * pw);
+    const k = Math.max(1, Math.ceil((b - a + 1) / 130)), buckets = [];   // k trading days per bar
+    for (let s = a; s <= b; s += k) {
+      let sum = 0, any = false; const e = Math.min(b, s + k - 1);
+      for (let i = s; i <= e; i++) { const n = krNet(i); if (n != null) { sum += n; any = true; } }
+      if (any) buckets.push([s, e, sum]);
+    }
+    $('kr-unit').textContent = k === 1 ? '막대 하나 = 하루' : `막대 하나 = ${k}거래일 합계`;
+    let lo = 0, hi = 0; for (const [, , v] of buckets) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    if (lo === hi) hi = 1;
+    const pad = (hi - lo) * 0.06; lo = lo < 0 ? lo - pad : 0; hi += pad;
+    const y = v => M.t + (1 - (v - lo) / (hi - lo)) * ph;
+    c.x = x; c.y = y; c.pw = pw;
+    for (const t of niceTicks(lo, hi, 4)) {
+      svg.append(el('line', { x1: M.l, x2: M.l + pw, y1: y(t), y2: y(t), stroke: t === 0 ? 'var(--axis)' : 'var(--grid)', 'stroke-width': 1 }));
+      svg.append(el('text', { x: M.l + pw + 6, y: y(t) + 4 }, usd(t)));
+    }
+    for (const [i, label] of xTicks()) {
+      svg.append(el('line', { x1: x(i), x2: x(i), y1: M.t + ph, y2: M.t + ph + 4, stroke: 'var(--axis)' }));
+      svg.append(el('text', { x: x(i), y: H - 5, 'text-anchor': 'middle' }, label));
+    }
+    const slot = pw / Math.max(1, (b - a) / k), bw = Math.max(1, Math.min(18, slot - 2));
+    for (const [s, e, v] of buckets) {
+      const cx = Math.max(M.l + bw / 2, Math.min(M.l + pw - bw / 2, x((s + e) / 2)));
+      const h = Math.max(1, Math.abs(y(v) - y(0)));
+      svg.append(el('rect', { x: cx - bw / 2, y: v >= 0 ? y(0) - h : y(0), width: bw, height: h, rx: Math.min(2, bw / 2), fill: v >= 0 ? 'var(--series-1)' : 'var(--neg)' }));
+    }
+    c.cross = el('g', { visibility: 'hidden' });
+    c.cross.append(el('line', { y1: M.t, y2: M.t + ph, stroke: 'var(--text-2)', 'stroke-width': 1 }), el('circle', { r: 0 }));
+    svg.append(c.cross);
+  }
   function setHover(i, px, py) {
     hover = i;
     for (const c of CHARTS) {
-      const v = D[c.key][i], X = c.x(i);
+      const v = c.bars ? null : D[c.key][i], X = c.x(i);
       c.cross.setAttribute('visibility', 'visible');
       c.cross.firstChild.setAttribute('x1', X); c.cross.firstChild.setAttribute('x2', X);
       c.cross.lastChild.setAttribute('cx', X);
@@ -242,6 +295,11 @@
       const row = document.createElement('div'); row.className = 'row';
       const key = document.createElement('span'); key.className = 'key'; key.style.borderColor = c.color;
       const val = document.createElement('b'), lab = document.createElement('span'); lab.className = 'l';
+      if (c.bars) {
+        const n = krNet(i); key.style.borderColor = n != null && n < 0 ? 'var(--neg)' : 'var(--series-1)';
+        val.textContent = n == null ? '–' : `${usd(n, true)} (매수 ${usd(D.kr_buy[i])} · 매도 ${usd(D.kr_sell[i])})`;
+        lab.textContent = c.name; row.append(key, val, lab); tip.append(row); continue;
+      }
       const v = D[c.key][i];
       val.textContent = c.step ? `${v} / ${D.max_score}  ${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}` : num(v);
       lab.textContent = c.name; row.append(key, val, lab); tip.append(row);
@@ -276,14 +334,14 @@
     const tb = $('tbody'); tb.replaceChildren();
     for (let i = b; i >= a && i > b - 300; i--) {
       const tr = document.createElement('tr');
-      [D.dates[i], D.total[i] + (D.five[i] ? '' : '*'), `${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}`, num(D.gspc[i]), num(D.ixic[i])]
+      [D.dates[i], D.total[i] + (D.five[i] ? '' : '*'), `${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}`, num(D.gspc[i]), num(D.ixic[i]), usd(krNet(i), true)]
         .forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.append(td); });
       tb.append(tr);
     }
   }
   function render() {
     $('range').textContent = `${D.dates[a]} ~ ${D.dates[b]}`;
-    CHARTS.forEach(draw); renderTable();
+    CHARTS.forEach(c => c.bars ? drawBars(c) : draw(c)); renderTable();
   }
   render();
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { hideTip(); render(); }, 100); });
