@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>bottom_radar — 바닥 신호 점수</title>
+<title>Fear Detector — 미국 증시 공포 점수</title>
 <style>
   :root {
     color-scheme: light;
@@ -47,6 +47,12 @@
   .filters button[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
   .filters .range { color: var(--text-2); margin-left: 8px; font-size: 13px; }
   .filters input[type=date] { font: inherit; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; color-scheme: inherit; }
+  [hidden] { display: none !important; }
+  .tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--border); margin: 0 0 14px; }
+  .tabs button { font: inherit; font-weight: 550; color: var(--text-2); background: none; border: 0; border-bottom: 2px solid transparent;
+                 padding: 8px 14px; margin-bottom: -1px; cursor: pointer; white-space: nowrap; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
   .chart { margin-bottom: 12px; position: relative; }
   .chart h2 { font-size: 14px; margin: 0; }
   .chart .note { color: var(--text-2); font-size: 12.5px; margin: 0 0 6px; }
@@ -93,7 +99,7 @@
 </head>
 <body>
 <main>
-  <h1>bottom_radar — 바닥 신호 점수</h1>
+  <h1>Fear Detector</h1>
   <p class="sub" id="asof"></p>
   <div class="warn" id="warn"></div>
 
@@ -104,10 +110,13 @@
   </div>
   <div class="card inds" id="inds"></div>
 
+  <nav class="tabs" id="tabs" role="tablist" aria-label="메뉴"></nav>
+
   <div class="filters" id="filters"><span class="range dates"><label>기간 <input type="date" id="d-from" aria-label="시작일"></label> ~ <input type="date" id="d-to" aria-label="종료일"></span><span class="range">· 그래프 위에서 마우스 휠: 기간 확대/축소 · 드래그: 좌우 이동</span></div>
 
   <div class="marks" id="marks"><span>점수 구간을 누르면 그 점수였던 날이 세 그래프에 세로선으로 표시됩니다:</span></div>
 
+  <section class="panel" data-tab="charts">
   <div class="card chart"><h2>합산 점수 (0~12)</h2>
     <p class="note">4개 지표 × 3점 = 12점 만점. 3점 이상 사전경보 · 5점 이상 경계 · 8점 이상 강력. F&amp;G 기록이 없는 2021년 이전은 3개 지표 점수를 12점 만점에 맞춰 비율 환산.</p>
     <svg id="c-score" height="200" tabindex="0" role="img" aria-label="일별 합산 점수 추이. 좌우 화살표로 날짜 이동"></svg></div>
@@ -116,6 +125,8 @@
   <div class="card chart"><h2>나스닥 종합</h2><p class="note"><span class="lg" style="border-color:var(--series-3);margin-left:0"></span>종가<span class="lg" style="border-color:var(--ma)"></span>200일 이동평균선</p>
     <svg id="c-ixic" height="200" tabindex="0" role="img" aria-label="나스닥 종합지수 종가 추이"></svg></div>
 
+  </section>
+  <section class="panel" data-tab="inds">
   <div class="minis">
     <div class="card chart"><h2>VIX</h2><p class="note">22 · 28 · 35 이상이면 +1 · +2 · +3점</p>
       <svg id="c-vix" height="130" tabindex="0" role="img" aria-label="VIX 추이와 점수 기준선"></svg></div>
@@ -127,11 +138,15 @@
       <svg id="c-fg" height="130" tabindex="0" role="img" aria-label="CNN Fear and Greed 추이와 점수 기준선"></svg></div>
   </div>
 
+  </section>
+  <section class="panel" data-tab="stats">
   <div class="card chart"><h2 id="stats-title"></h2>
     <p class="note" id="stats-note"></p>
     <div class="tablewrap"><table><thead><tr id="stats-head"></tr></thead><tbody id="stats"></tbody></table></div>
   </div>
 
+  </section>
+  <section class="panel" data-tab="events">
   <div class="card chart"><h2>신호 발생 목록</h2>
     <div class="tfilter"><label>기준: <select id="evmin">
       <option value="3">3점 이상</option><option value="5" selected>5점 이상 (경계)</option><option value="8">8점 이상 (강력)</option></select></label>
@@ -140,20 +155,25 @@
     <div class="tablewrap"><table><thead><tr id="events-head"><th>시작일</th><th>마지막 날</th><th>일수</th><th>최고 점수 (날짜)</th><th>시작일 SPY</th><th>200일선</th><th>이후 1년 내 최대 하락</th><th>1년 후 SPY</th><th>1년 후 나스닥</th></tr></thead><tbody id="events"></tbody></table></div>
   </div>
 
-  <details class="card" open><summary>날짜별 점수와 SPY 가격 (선택 기간, 최신순)</summary>
+  </section>
+  <section class="panel" data-tab="daily">
+  <div class="card chart"><h2>날짜별 점수와 SPY 가격 (선택 기간, 최신순)</h2>
     <div class="tfilter"><label>표시할 날: <select id="minscore">
       <option value="0">전체</option><option value="1">점수 1점 이상</option><option value="3">3점 이상</option>
       <option value="5">5점 이상 (경계)</option><option value="8">8점 이상 (강력)</option></select></label>
       <span id="tcount"></span> · 점수는 12점 만점(지표 4개 × 3점). 지표 데이터가 없는 날은 있는 지표만으로 12점 만점에 맞춰 비율 환산하고 * 로 표시. 1년 후 SPY·나스닥(종합지수)은 그날 종가 대비 252거래일 뒤 종가의 등락률. 아직 1년이 안 된 날은 '진행 중'과 함께 최근 종가까지의 등락률을 표시.</div>
     <div class="tablewrap"><table id="daily"><thead><tr><th>날짜</th><th>SPY 종가</th><th>1년 후 SPY</th><th>1년 후 나스닥</th><th>점수 (12점 만점)</th><th>단계</th><th>VIX</th><th>RSI</th><th>낙폭</th><th>F&amp;G</th></tr></thead><tbody id="tbody"></tbody></table></div>
-  </details>
-  <details class="card about" style="margin-top:12px"><summary>데이터 기간과 계산 방법</summary>
+  </div>
+  </section>
+  <section class="panel" data-tab="about">
+  <div class="card about"><h2 style="font-size:14px;margin:0">데이터 기간과 계산 방법</h2>
     <h3>수집 기간</h3>
     <div class="tablewrap"><table><thead><tr><th>데이터</th><th>시작</th><th>끝</th><th>출처</th></tr></thead><tbody id="about-data"></tbody></table></div>
     <h3>실제 점수와 비례 환산 점수</h3>
     <div class="tablewrap"><table><thead><tr><th>기간</th><th>거래일 수</th><th>쓰인 지표</th><th>점수</th></tr></thead><tbody id="about-scale"></tbody></table></div>
     <ul id="about-notes"></ul>
-  </details>
+  </div>
+  </section>
   <p class="foot" id="foot"></p>
 </main>
 <div id="tip" role="status"></div>
@@ -176,7 +196,7 @@ function main() {
   const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
 
   // ---- tiles ----
-  $('asof').textContent = `${D.dates[last]} 미국장 마감 기준 · ${D.dates[0].slice(0, 4)}년부터 ${N.toLocaleString()}거래일`;
+  $('asof').textContent = `미국 증시 공포 점수 · ${D.dates[last]} 미국장 마감 기준 · ${D.dates[0].slice(0, 4)}년부터 ${N.toLocaleString()}거래일`;
   // 12-point score: plain sum of the indicators that have data, scaled to 12 by ratio.
   const s12 = i => { let sum = 0, n = 0; for (const [k] of INDS) { const v = D.sub[k][i]; if (v != null) { sum += v; n++; } } return n ? { v: sum * 12 / (3 * n), full: n === INDS.length, n } : null; };
   const s12txt = i => { const s = s12(i); return s ? (Number.isInteger(s.v) ? s.v : s.v.toFixed(1)) + (s.full ? '' : '*') : '–'; };
@@ -303,6 +323,7 @@ function main() {
   function draw(c) {
     const svg = $(c.id); svg.replaceChildren();
     const W = svg.clientWidth, H = +svg.getAttribute('height');
+    if (!W) { c.cross = null; return; }   // on a hidden tab
     const pw = W - M.l - M.r, ph = H - M.t - M.b, vals = c.vals;
     const x = i => M.l + (b === a ? pw / 2 : (i - a) / (b - a) * pw);
     let lo, hi, ticks;
@@ -371,6 +392,7 @@ function main() {
   function setHover(i, px, py) {
     hover = i;
     for (const c of CHARTS) {
+      if (!c.cross) continue;
       const v = c.vals[i], X = c.x(i);
       c.cross.setAttribute('visibility', 'visible');
       c.cross.firstChild.setAttribute('x1', X); c.cross.firstChild.setAttribute('x2', X);
@@ -561,6 +583,19 @@ function main() {
     CHARTS.forEach(draw); renderStats(); renderEvents(); renderTable();
   }
   $('minscore').onchange = renderTable; $('evmin').onchange = renderEvents;
+  // ---- menu tabs ----
+  const TABS = [['charts', '차트'], ['inds', '지표별'], ['stats', '성적표'], ['events', '신호 목록'], ['daily', '날짜별'], ['about', '설명']];
+  function showTab(t) {
+    document.querySelectorAll('.panel').forEach(x => { x.hidden = x.dataset.tab !== t; });
+    document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === t));
+    $('filters').hidden = t === 'about'; $('marks').hidden = t !== 'charts' && t !== 'inds';
+    history.replaceState(null, '', '#' + t); hideTip(); CHARTS.forEach(draw);
+  }
+  for (const [t, label] of TABS) {
+    const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = label; btn.dataset.tab = t; btn.setAttribute('role', 'tab');
+    btn.onclick = () => showTab(t); $('tabs').append(btn);
+  }
+  showTab(TABS.some(([t]) => t === location.hash.slice(1)) ? location.hash.slice(1) : 'charts');
   render();
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { hideTip(); render(); }, 100); });
 }
