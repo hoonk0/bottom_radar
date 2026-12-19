@@ -309,13 +309,15 @@ function main() {
   }
   // SPY return 252 trading days later (same definition as the Telegram 1-year stats).
   const fwd1y = i => { const j = i + 252; if (j > last) return '진행 중'; const r = (D.spy[j] / D.spy[i] - 1) * 100; return (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%'; };
-  // Buy-at-score stats over the whole history (every day at or above the score, SPY 252 trading days later).
-  (function () {
+  // Buy-at-score stats for the selected period (every day in the score band, SPY 252 trading days later).
+  function renderStats() {
     const pct = r => (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%';
     const rows = [['3~5점', 3, 6], ['6~8점', 6, 9], ['9~11점', 9, 12], ['12점 (만점)', 12, 99]];
+    const end = Math.min(b, last - 252);     // last day whose 1-year result is known
+    $('stats').replaceChildren();
     for (const [label, min, max] of rows) {
       let n = 0, sum = 0, win = 0, best = -Infinity, worst = Infinity;
-      for (let i = 0; i + 252 <= last; i++) {
+      for (let i = a; i <= end; i++) {
         const sc = s12(i); if (!sc || sc.v < min || sc.v >= max || D.spy[i] == null || D.spy[i + 252] == null) continue;
         const r = (D.spy[i + 252] / D.spy[i] - 1) * 100; n++; sum += r; if (r > 0) win++; best = Math.max(best, r); worst = Math.min(worst, r);
       }
@@ -324,8 +326,11 @@ function main() {
         .forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.append(td); });
       $('stats').append(tr);
     }
-    $('stats-note').textContent = `${D.dates[0].slice(0, 4)}년부터 1년 뒤 결과가 나온 모든 날(~${D.dates[last - 252]}) 기준. 점수가 그 구간이었던 모든 날에 SPY를 종가로 샀다고 가정하고 252거래일 뒤 종가와 비교. 기간 선택과 무관하게 전체 기록으로 계산.`;
-  })();
+    $('stats-note').textContent = (end >= a
+      ? `조회 기간 중 1년 뒤 결과가 나온 날(${D.dates[a]} ~ ${D.dates[end]})만 계산.`
+      : '조회 기간 안에 1년 뒤 결과가 나온 날이 아직 없습니다. 기간을 넓혀 보세요.')
+      + ' 점수가 그 구간이었던 모든 날에 SPY를 종가로 샀다고 가정하고 252거래일 뒤 종가와 비교. 위 기간 버튼이나 휠로 기간을 바꾸면 함께 바뀝니다.';
+  }
   function renderTable() {
     const tb = $('tbody'); tb.replaceChildren();
     const min = +$('minscore').value, CAP = 1000; let shown = 0, match = 0;
@@ -348,11 +353,11 @@ function main() {
     document.querySelectorAll('#filters button').forEach(x => x.setAttribute('aria-pressed', false));
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => { $('range').textContent = `${D.dates[a]} ~ ${D.dates[b]}`; CHARTS.forEach(draw); });
-    clearTimeout(tableTimer); tableTimer = setTimeout(renderTable, 250);
+    clearTimeout(tableTimer); tableTimer = setTimeout(() => { renderStats(); renderTable(); }, 250);
   }
   function render() {
     $('range').textContent = `${D.dates[a]} ~ ${D.dates[b]}`;
-    CHARTS.forEach(draw); renderTable();
+    CHARTS.forEach(draw); renderStats(); renderTable();
   }
   $('minscore').onchange = renderTable;
   render();
