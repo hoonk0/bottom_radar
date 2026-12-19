@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import List, Optional
 
-from src.fetchers.aaii import fetch_aaii
 from src.fetchers.fear_greed import fetch_fear_greed
 from src.fetchers.prices import fetch_qqq, fetch_spy, fetch_vix
 from src.indicators.drawdown import trailing_drawdown
@@ -18,7 +17,6 @@ from src.indicators.score import (
     SubScore,
     TotalScore,
     combine,
-    score_aaii_bearish,
     score_drawdown,
     score_fear_greed,
     score_rsi,
@@ -96,15 +94,10 @@ def run_pipeline(end: Optional[datetime] = None) -> PipelineResult:
         logger.exception("F&G fetch failed")
         subscores.append(_error_sub("fear_greed", "CNN F&G", e))
 
-    # 4) AAII Bearish
-    try:
-        aaii = fetch_aaii(end=end)
-        subscores.append(score_aaii_bearish(aaii.bearish))
-    except Exception as e:
-        logger.exception("AAII fetch failed")
-        subscores.append(_error_sub("aaii", "AAII Bearish", e))
+    # AAII Bearish was a fifth indicator until 2026-12: AAII stopped updating its free
+    # data file, so the total is now the four sub-scores scaled to 15 (score.combine).
 
-    # 5) QQQ snapshot (no scoring contribution).
+    # 4) QQQ snapshot (no scoring contribution).
     try:
         qqq = fetch_qqq(end=end)
         snapshots.append(Snapshot("QQQ", qqq.last_close, qqq.daily_change_pct))

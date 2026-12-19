@@ -362,3 +362,13 @@ def test_update_state_does_not_overwrite_last_sent_on_non_notify():
     assert state.last_sent_level == ALERT  # unchanged
     assert state.last_sent_date == "2026-05-10"
     assert state.last_score == 2
+
+
+def test_combine_four_indicators_scales_to_15():
+    """AAII was dropped: four sub-scores (max 12) are reported out of 15."""
+    subs = [score_vix(40), score_rsi(20), score_drawdown(-0.20), score_fear_greed(5)]
+    total = combine(subs)
+    assert (total.raw, total.raw_max, total.total) == (12, 12, 15)
+    subs = [score_vix(23), score_rsi(34), score_drawdown(-0.08), score_fear_greed(50)]
+    total = combine(subs)
+    assert (total.raw, total.total, total.level) == (3, 4, "notice")

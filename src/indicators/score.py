@@ -129,16 +129,26 @@ def _apply_freshness(base_score: int, days_since_low: Optional[int]) -> tuple[in
 @dataclass
 class TotalScore:
     subscores: List[SubScore]
-    total: int                          # 0..18 (6 indicators × max 3)
+    total: int                          # 0..MAX_SCORE, scaled from `raw`
     level: str                          # NORMAL/WATCH/ALERT/STRONG
     has_strong_sub: bool                # any individual sub at STRONG
     notify: bool                        # should we send telegram?
 
     successful_fetches: int = field(default=0)
     failed_fetches: List[str] = field(default_factory=list)
+    raw: int = field(default=0)         # plain sum of sub-scores
+    raw_max: int = field(default=0)     # 3 × number of indicators
 
 
-MAX_SCORE = 15  # 5 indicators × 3 points each
+MAX_SCORE = 15  # totals are always reported out of 15, whatever the indicator count
+
+
+def scale_total(raw: float, n_indicators: int) -> int:
+    """Scale a plain sub-score sum (0..3n) to 0..MAX_SCORE. With 5 indicators this is the
+    identity; with 4 (AAII dropped in 2026-12) it is ×1.25, rounded half-to-even."""
+    if n_indicators <= 0:
+        return 0
+    return int(round(raw * MAX_SCORE / (3 * n_indicators)))
 
 
 def determine_level(total: int, has_strong_sub: bool = False) -> str:
@@ -161,7 +171,8 @@ def determine_level(total: int, has_strong_sub: bool = False) -> str:
 
 def combine(subscores: List[SubScore]) -> TotalScore:
     """Combine subscores into a TotalScore. Failed (error) subscores contribute 0."""
-    total = sum(s.score for s in subscores if s.error is None)
+    raw = sum(s.score for s in subscores if s.error is None)
+    total = scale_total(raw, len(subscores))
     has_strong = any(s.level == STRONG and s.error is None for s in subscores)
     level = determine_level(total, has_strong_sub=has_strong)
     # Anything that isn't NORMAL wants to fire (subject to cooldown in should_notify).
@@ -176,4 +187,6 @@ def combine(subscores: List[SubScore]) -> TotalScore:
         notify=notify,
         successful_fetches=len(subscores) - len(failed),
         failed_fetches=failed,
+        raw=raw,
+        raw_max=3 * len(subscores),
     )

@@ -5,7 +5,7 @@ and writes web/data.js. Read-only towards the rest of the project: no state, no 
 
     python -m scripts.export_web
 
-Days missing an indicator (CNN F&G before 2021, AAII weeks nobody entered) are scored
+Days missing an indicator (CNN F&G before 2021) are scored
 from the remaining indicators and scaled to 15 points.
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.analysis import AAII_MAX_CARRY, INDICATOR_ORDER, build_indicator_series, daily_scores, fetch_all  # noqa: E402
+from src.analysis import INDICATOR_ORDER, build_indicator_series, daily_scores, fetch_all  # noqa: E402
 from src.fetchers.seibro import fetch_us_stock_flows  # noqa: E402
 from src.indicators import score as score_mod  # noqa: E402
 
@@ -50,8 +50,8 @@ def build() -> dict:
     scores = daily_scores(data, start=START)
     idx = scores.index
 
-    # Days missing an indicator (F&G before 2021, AAII gaps) are scaled to 15 points
-    # from the indicators that do have data.
+    # Four indicators (12 points) are scaled to 15; days missing F&G (before 2021) are scaled
+    # from the three that have data.
     present = scores.notna().sum(axis=1)
     has_all = present == len(INDICATOR_ORDER)
     total = (scores.sum(axis=1) * score_mod.MAX_SCORE / (present * 3)).round().astype(int)
@@ -66,8 +66,6 @@ def build() -> dict:
         if s.empty:
             raw[key] = [None] * len(idx)
             continue
-        if key == "aaii":
-            s = s.reindex(s.index.union(idx)).ffill(limit=AAII_MAX_CARRY)
         raw[key] = _clean(s.reindex(idx), RAW_DECIMALS[key])
 
     indexes = {}
@@ -91,11 +89,9 @@ def build() -> dict:
     except Exception as e:
         print(f"SEIBro flows skipped: {e}", file=sys.stderr)
 
-    aaii = data["aaii"]
     return {
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "max_score": score_mod.MAX_SCORE,
-        "aaii_as_of": aaii.index[-1].strftime("%Y-%m-%d") if len(aaii) else None,
         "dates": [d.strftime("%Y-%m-%d") for d in idx],
         "total": total.tolist(),
         "level": levels,

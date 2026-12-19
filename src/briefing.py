@@ -1,4 +1,4 @@
-"""Scheduled morning briefing — posts the current 5-indicator scores.
+"""Scheduled morning briefing — posts the current indicator scores.
 
 Separate from the crisis alert (src/main.py): no cooldown, no state. Meant to run from
 cron at 08:00 KST, after the US close, so every value is a final close. At 3+ points the

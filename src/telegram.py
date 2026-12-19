@@ -81,8 +81,10 @@ def format_message(
         date_line,
         "",
         f"*합산 점수: {total.total} / {MAX_SCORE}*",
-        "",
     ]
+    if total.raw_max and total.raw_max != MAX_SCORE:
+        lines.append(f"_{total.raw_max // 3}개 지표 합 {total.raw}/{total.raw_max} → {MAX_SCORE}점 환산_")
+    lines.append("")
     for s in total.subscores:
         lines.append(_fmt_sub(s))
 
@@ -124,8 +126,10 @@ def format_status(
     lines += [
         f"*합산: {total.total} / {MAX_SCORE}  "
         f"{LEVEL_EMOJI[total.level]} {LEVEL_LABEL_KO[total.level]}({total.level.upper()})*",
-        "",
     ]
+    if total.raw_max and total.raw_max != MAX_SCORE:
+        lines.append(f"_{total.raw_max // 3}개 지표 합 {total.raw}/{total.raw_max} → {MAX_SCORE}점 환산_")
+    lines.append("")
     for s in total.subscores:
         if s.error:
             lines.append(f"⚠️ {s.label}: 조회 실패")

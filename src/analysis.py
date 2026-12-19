@@ -374,7 +374,7 @@ def resolve_indicator(name: str) -> Optional[str]:
 
 TRADING_DAYS_PER_YEAR = 252
 AAII_MAX_CARRY = 10  # trading days a weekly AAII reading stays valid when later weeks are missing
-INDICATOR_ORDER = ["vix", "rsi", "drawdown", "fear_greed", "aaii"]
+INDICATOR_ORDER = ["vix", "rsi", "drawdown", "fear_greed"]  # scored indicators (AAII dropped)
 
 # Human-readable thresholds as applied by src/indicators/score.py (inclusive bounds).
 SCORE_RULE_TEXT = {
@@ -391,8 +391,6 @@ def daily_scores(data: dict, start: str = "2008-01-01") -> pd.DataFrame:
     """Replay the live scoring rules (src/indicators/score.py) on every SPY trading day.
 
     Columns are indicator keys holding 0..3 (NaN where the source has no data).
-    AAII is weekly, so each day carries the latest survey, as the live bot sees it —
-    but only for AAII_MAX_CARRY trading days; an older survey counts as no data.
     Drawdown includes the freshness decay."""
     spy = data["spy"]
     idx = spy.index[spy.index >= pd.Timestamp(start)]
@@ -409,7 +407,6 @@ def daily_scores(data: dict, start: str = "2008-01-01") -> pd.DataFrame:
         "vix": score_mod.score_vix,
         "rsi": score_mod.score_rsi,
         "fear_greed": score_mod.score_fear_greed,
-        "aaii": score_mod.score_aaii_bearish,
     }
     out = {}
     for key, fn in scorers.items():
@@ -458,16 +455,16 @@ def format_frequency_report(scores: pd.DataFrame) -> str:
             lines.append("   _(신선도 감점 반영 후 점수 기준)_")
         lines.append("")
 
-    # Total level — only over days where all five indicators have data.
+    # Total level — only over days where every scored indicator has data.
     full = scores.dropna()
     if not full.empty:
         n = len(full)
-        total = full.sum(axis=1).astype(int)
+        total = full.sum(axis=1).map(lambda r: score_mod.scale_total(r, full.shape[1]))
         strong_sub = (full == 3).any(axis=1)
         levels = [score_mod.determine_level(t, s) for t, s in zip(total, strong_sub)]
         counts = pd.Series(levels).value_counts()
         lines += [
-            f"*합산 단계* ({full.index[0].year}~, {n / TRADING_DAYS_PER_YEAR:.1f}년, 5개 지표 모두 있는 기간)",
+            f"*합산 단계* ({full.index[0].year}~, {n / TRADING_DAYS_PER_YEAR:.1f}년, 4개 지표 모두 있는 기간)",
         ]
         for lv in TOTAL_LEVEL_ORDER:
             days = _per_year(int(counts.get(lv, 0)), n)
@@ -499,9 +496,9 @@ def forward_return_by_level(data: dict, days_forward: int = TRADING_DAYS_PER_YEA
     """SPY 1-year forward return for past days grouped by total level.
 
     CNN F&G history only starts in 2021, so to cover 2008/2020-style crashes the total
-    is rebuilt from the other four indicators and scaled from 12 to 15 points."""
+    is rebuilt from the remaining indicators and scaled to 15 points."""
     scores = daily_scores(data).drop(columns="fear_greed").dropna()
-    total = (scores.sum(axis=1) * score_mod.MAX_SCORE / 12).round().astype(int)
+    total = scores.sum(axis=1).map(lambda r: score_mod.scale_total(r, scores.shape[1]))
     strong = (scores == 3).any(axis=1)
     levels = pd.Series([score_mod.determine_level(t, s) for t, s in zip(total, strong)],
                        index=scores.index)
