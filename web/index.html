@@ -196,7 +196,7 @@ function main() {
     MA[c.key] = out;
   }
   // Score bands that can be marked on all three charts as vertical lines.
-  const BANDS = [['3~5점', 3, 6, 'var(--good)'], ['6~8점', 6, 9, 'var(--warning)'], ['9~11점', 9, 12, 'var(--serious)'], ['12점', 12, 99, 'var(--critical)']];
+  const BANDS = [['1~4점', 1, 5, 'var(--good)'], ['5~8점', 5, 9, 'var(--warning)'], ['9~12점', 9, 99, 'var(--critical)']];
   const bandOf = D.dates.map((_, i) => { const sc = s12(i); return sc ? BANDS.findIndex(([, lo, hi]) => sc.v >= lo && sc.v < hi) : -1; });
   const marked = new Set();
   BANDS.forEach(([label, , , color], k) => {
@@ -365,7 +365,7 @@ function main() {
   // Buy-at-score stats for the selected period (every day in the score band, SPY 252 trading days later).
   function renderStats() {
     const pct = r => (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%';
-    const rows = [['3~5점', 3, 6], ['6~8점', 6, 9], ['9~11점', 9, 12], ['12점 (만점)', 12, 99]];
+    const rows = BANDS;
     $('stats').replaceChildren();
     for (const [label, min, max] of rows) {
       let n = 0, sum = 0, win = 0, best = -Infinity, worst = Infinity, open = 0, openSum = 0;
