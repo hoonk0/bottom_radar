@@ -312,7 +312,7 @@ function main() {
   // Buy-at-score stats over the whole history (every day at or above the score, SPY 252 trading days later).
   (function () {
     const pct = r => (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%';
-    const rows = [['전체 (아무 날이나)', -1], ['3점 이상', 3], ['6점 이상', 6], ['9점 이상', 9], ['12점 (만점)', 12]];
+    const rows = [['3점 이상', 3], ['6점 이상', 6], ['9점 이상', 9], ['12점 (만점)', 12]];
     for (const [label, min] of rows) {
       let n = 0, sum = 0, win = 0, best = -Infinity, worst = Infinity;
       for (let i = 0; i + 252 <= last; i++) {
