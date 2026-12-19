@@ -458,7 +458,7 @@ function main() {
     return waCache[h] = out;
   }
   // Buy-at-score stats for the selected period, split by whether the S&P 500 was above its 200-day line.
-  const HORIZONS = [['1개월', 21], ['3개월', 63], ['6개월', 126], ['1년', 252]];
+  const HORIZONS = [['1개월', 21], ['3개월', 63], ['6개월', 126], ['1년', 252], ['2년', 504], ['3년', 756], ['5년', 1260]];
   let hz = 3;
   HORIZONS.forEach(([label], k) => {
     const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = label;
