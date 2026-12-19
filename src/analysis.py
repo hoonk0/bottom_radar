@@ -496,7 +496,7 @@ def forward_return_by_level(data: dict, days_forward: int = TRADING_DAYS_PER_YEA
     """SPY 1-year forward return for past days grouped by total level.
 
     CNN F&G history only starts in 2021, so to cover 2008/2020-style crashes the total
-    is rebuilt from the remaining indicators and scaled to 15 points."""
+    is rebuilt from the remaining indicators and scaled to 12 points."""
     scores = daily_scores(data).drop(columns="fear_greed").dropna()
     total = scores.sum(axis=1).map(lambda r: score_mod.scale_total(r, scores.shape[1]))
     strong = (scores == 3).any(axis=1)

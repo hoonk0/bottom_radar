@@ -194,22 +194,21 @@ def test_score_drawdown_without_freshness_keeps_original_behavior():
 # ---- Combine + level mapping ----
 
 def test_determine_level_boundaries():
-    # 5-tier mapping: 3–5 splits NOTICE vs WATCH on has_strong_sub.
+    # 5-tier mapping on the 12-point scale: 3–4 splits NOTICE vs WATCH on has_strong_sub.
     assert determine_level(0) == NORMAL
     assert determine_level(2) == NORMAL
     assert determine_level(3, has_strong_sub=False) == NOTICE
     assert determine_level(3, has_strong_sub=True) == WATCH
-    assert determine_level(5, has_strong_sub=False) == NOTICE
-    assert determine_level(5, has_strong_sub=True) == WATCH
-    assert determine_level(6) == ALERT
-    assert determine_level(9) == ALERT
-    assert determine_level(10) == STRONG
-    assert determine_level(15) == STRONG
+    assert determine_level(4, has_strong_sub=False) == NOTICE
+    assert determine_level(4, has_strong_sub=True) == WATCH
+    assert determine_level(5) == ALERT
+    assert determine_level(7) == ALERT
+    assert determine_level(8) == STRONG
+    assert determine_level(12) == STRONG
 
 
 def test_combine_normal_does_not_notify():
-    subs = [score_vix(15), score_rsi(60), score_drawdown(-0.02),
-            score_fear_greed(50), score_aaii_bearish(0.30)]
+    subs = [score_vix(15), score_rsi(60), score_drawdown(-0.02), score_fear_greed(50)]
     total = combine(subs)
     assert total.total == 0
     assert total.level == NORMAL
@@ -217,9 +216,8 @@ def test_combine_normal_does_not_notify():
 
 
 def test_combine_alert_notifies():
-    # 2 + 2 + 1 + 1 + 0 = 6 → Alert
-    subs = [score_vix(29), score_rsi(28), score_drawdown(-0.08),
-            score_fear_greed(20), score_aaii_bearish(0.30)]
+    # 2 + 2 + 1 + 1 = 6 → Alert
+    subs = [score_vix(29), score_rsi(28), score_drawdown(-0.08), score_fear_greed(20)]
     total = combine(subs)
     assert total.total == 6
     assert total.level == ALERT
@@ -228,8 +226,7 @@ def test_combine_alert_notifies():
 
 def test_combine_strong_sub_at_low_total_is_watch():
     # VIX strong (+3) alone with nothing else firing: total=3, has_strong_sub=True → WATCH.
-    subs = [score_vix(40), score_rsi(50), score_drawdown(-0.01),
-            score_fear_greed(60), score_aaii_bearish(0.30)]
+    subs = [score_vix(40), score_rsi(50), score_drawdown(-0.01), score_fear_greed(60)]
     total = combine(subs)
     assert total.total == 3
     assert total.level == WATCH
@@ -239,8 +236,7 @@ def test_combine_strong_sub_at_low_total_is_watch():
 
 def test_combine_low_total_no_strong_sub_is_notice():
     # Three indicators at +1 → total=3, no strong sub → NOTICE.
-    subs = [score_vix(23), score_rsi(33), score_drawdown(-0.08),
-            score_fear_greed(50), score_aaii_bearish(0.30)]
+    subs = [score_vix(23), score_rsi(33), score_drawdown(-0.08), score_fear_greed(50)]
     total = combine(subs)
     assert total.total == 3
     assert total.level == NOTICE
@@ -248,12 +244,11 @@ def test_combine_low_total_no_strong_sub_is_notice():
     assert total.notify   # NOTICE still notifies (subject to cooldown)
 
 
-def test_combine_strong_level_at_10():
-    # 3 + 3 + 2 + 1 + 1 = 10 → STRONG
-    subs = [score_vix(40), score_rsi(24), score_drawdown(-0.13),
-            score_fear_greed(20), score_aaii_bearish(0.41)]
+def test_combine_strong_level_at_8():
+    # 3 + 3 + 1 + 1 = 8 → STRONG
+    subs = [score_vix(40), score_rsi(24), score_drawdown(-0.08), score_fear_greed(20)]
     total = combine(subs)
-    assert total.total == 10
+    assert total.total == 8
     assert total.level == STRONG
 
 
@@ -261,12 +256,11 @@ def test_combine_handles_failed_subscores():
     from src.indicators.score import SubScore
     failed = SubScore(key="vix", label="VIX", value=None, score=0,
                       level=NORMAL, display="N/A", error="fetch error")
-    subs = [failed, score_rsi(28), score_drawdown(-0.10),
-            score_fear_greed(20), score_aaii_bearish(0.42)]
+    subs = [failed, score_rsi(28), score_drawdown(-0.10), score_fear_greed(20)]
     total = combine(subs)
     assert total.failed_fetches == ["vix"]
-    # 0 + 2 + 1 + 1 + 1 = 5, no strong sub → NOTICE
-    assert total.total == 5
+    # 0 + 2 + 1 + 1 = 4, no strong sub → NOTICE
+    assert total.total == 4
     assert total.level == NOTICE
 
 
@@ -364,11 +358,8 @@ def test_update_state_does_not_overwrite_last_sent_on_non_notify():
     assert state.last_score == 2
 
 
-def test_combine_four_indicators_scales_to_15():
-    """AAII was dropped: four sub-scores (max 12) are reported out of 15."""
-    subs = [score_vix(40), score_rsi(20), score_drawdown(-0.20), score_fear_greed(5)]
-    total = combine(subs)
-    assert (total.raw, total.raw_max, total.total) == (12, 12, 15)
-    subs = [score_vix(23), score_rsi(34), score_drawdown(-0.08), score_fear_greed(50)]
-    total = combine(subs)
-    assert (total.raw, total.total, total.level) == (3, 4, "notice")
+def test_scale_total_by_ratio_when_an_indicator_is_missing():
+    from src.indicators.score import scale_total
+    assert scale_total(7, 4) == 7        # four indicators: plain sum out of 12
+    assert scale_total(9, 3) == 12       # three indicators: 9/9 → 12/12
+    assert scale_total(6, 3) == 8        # 6/9 → 8/12

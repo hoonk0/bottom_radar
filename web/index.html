@@ -84,30 +84,25 @@
     <div class="card tile"><div class="k">합산 점수</div><div class="v" id="t-score"></div><div class="d" id="t-level"></div></div>
     <div class="card tile"><div class="k">S&amp;P 500</div><div class="v" id="t-gspc"></div><div class="d" id="t-gspc-d"></div></div>
     <div class="card tile"><div class="k">나스닥 종합</div><div class="v" id="t-ixic"></div><div class="d" id="t-ixic-d"></div></div>
-    <div class="card tile" id="tile-kr"><div class="k">서학개미 순매수 (최근 20거래일)</div><div class="v" id="t-kr"></div><div class="d" id="t-kr-d"></div></div>
   </div>
   <div class="card inds" id="inds"></div>
 
   <div class="filters" id="filters"><span class="range" id="range"></span></div>
 
-  <div class="card chart"><h2>합산 점수 (0~15)</h2>
-    <p class="note">3점 이상 사전경보 · 6점 이상 경계 · 10점 이상 강력. 4개 지표 합(12점)을 15점 만점으로 환산. F&amp;G 기록이 없는 2021년 이전은 3개 지표로 환산.</p>
+  <div class="card chart"><h2>합산 점수 (0~12)</h2>
+    <p class="note">4개 지표 × 3점 = 12점 만점. 3점 이상 사전경보 · 5점 이상 경계 · 8점 이상 강력. F&amp;G 기록이 없는 2021년 이전은 3개 지표 점수를 12점 만점에 맞춰 비율 환산.</p>
     <svg id="c-score" height="200" tabindex="0" role="img" aria-label="일별 합산 점수 추이. 좌우 화살표로 날짜 이동"></svg></div>
   <div class="card chart"><h2>S&amp;P 500</h2><p class="note">종가</p>
     <svg id="c-gspc" height="200" tabindex="0" role="img" aria-label="S&P 500 종가 추이"></svg></div>
   <div class="card chart"><h2>나스닥 종합</h2><p class="note">종가</p>
     <svg id="c-ixic" height="200" tabindex="0" role="img" aria-label="나스닥 종합지수 종가 추이"></svg></div>
 
-  <div class="card chart" id="card-kr"><h2>서학개미 미국 주식 순매수</h2>
-    <p class="note"><span id="kr-unit"></span> · <span style="color:var(--series-1)">■</span> 위(+) 순매수 · <span style="color:var(--neg)">■</span> 아래(−) 순매도 · 한국예탁결제원 결제일 기준이라 실제 매매보다 1~2일 늦음</p>
-    <svg id="c-kr" height="200" tabindex="0" role="img" aria-label="한국 개인투자자의 미국 주식 순매수 금액 추이"></svg></div>
-
   <details class="card" open><summary>날짜별 점수와 SPY 가격 (선택 기간, 최신순)</summary>
     <div class="tfilter"><label>표시할 날: <select id="minscore">
       <option value="0">전체</option><option value="1">점수 1점 이상</option><option value="3">3점 이상</option>
-      <option value="5">5점 이상</option><option value="8">8점 이상</option></select></label>
+      <option value="5">5점 이상 (경계)</option><option value="8">8점 이상 (강력)</option></select></label>
       <span id="tcount"></span> · 점수는 12점 만점(지표 4개 × 3점). 지표 데이터가 없는 날은 있는 지표만으로 12점 만점에 맞춰 비율 환산하고 * 로 표시.</div>
-    <div class="tablewrap"><table><thead><tr><th>날짜</th><th>SPY 종가</th><th>점수 (12점 만점)</th><th>단계</th><th>VIX</th><th>RSI</th><th>낙폭</th><th>F&amp;G</th><th>서학개미 순매수</th></tr></thead><tbody id="tbody"></tbody></table></div>
+    <div class="tablewrap"><table><thead><tr><th>날짜</th><th>SPY 종가</th><th>점수 (12점 만점)</th><th>단계</th><th>VIX</th><th>RSI</th><th>낙폭</th><th>F&amp;G</th></tr></thead><tbody id="tbody"></tbody></table></div>
   </details>
   <p class="foot" id="foot"></p>
 </main>
@@ -138,7 +133,7 @@
   const s12txt = i => { const s = s12(i); return s ? (Number.isInteger(s.v) ? s.v : s.v.toFixed(1)) + (s.full ? '' : '*') : '–'; };
   $('t-score').innerHTML = ''; $('t-score').append(String(D.total[last]), Object.assign(document.createElement('small'), { textContent: ' / ' + D.max_score }));
   const lv = LEVEL[D.level[last]];
-  $('t-level').textContent = `${lv[1]} ${lv[0]} (${D.level[last].toUpperCase()}) · 12점 만점 기준 ${s12txt(last)}점`;
+  $('t-level').textContent = `${lv[1]} ${lv[0]} (${D.level[last].toUpperCase()})`;
   for (const k of ['gspc', 'ixic']) {
     const a = D[k][last], b = D[k][last - 1];
     $('t-' + k).textContent = num(a);
@@ -155,19 +150,7 @@
     v.textContent = `${rawFmt(k, D.raw[k][last])}  (+${s == null ? '–' : s})`;
     row.append(n, v); $('inds').append(row);
   }
-  $('foot').textContent = `데이터 생성: ${D.generated.replace('T', ' ').slice(0, 16)} UTC · 출처: Yahoo Finance, CNN, 한국예탁결제원(SEIBro) · 투자 판단의 책임은 본인에게 있습니다.`;
-
-  // ---- Korean retail flows ($M) ----
-  const HAS_KR = !!D.kr_buy;
-  const krNet = i => (!HAS_KR || D.kr_buy[i] == null) ? null : D.kr_buy[i] - D.kr_sell[i];
-  const usd = (m, sign) => m == null ? '–' : (sign && m > 0 ? '+' : m < 0 ? '−' : '') + '$' + (Math.abs(m) >= 1000 ? (Math.abs(m) / 1000).toFixed(2) + 'B' : Math.abs(m).toFixed(0) + 'M');
-  if (HAS_KR) {
-    let sum = 0, days = 0, buyDays = 0;
-    for (let i = last; i > last - 20 && i >= 0; i--) { const n = krNet(i); if (n != null) { sum += n; days++; if (n > 0) buyDays++; } }
-    $('t-kr').textContent = usd(sum, true);
-    $('t-kr-d').textContent = `${sum >= 0 ? '▲ 매수 우위' : '▼ 매도 우위'} · ${days}일 중 ${buyDays}일 순매수`;
-    $('t-kr-d').className = 'd ' + (sum >= 0 ? 'up' : 'down');
-  } else { $('tile-kr').remove(); $('card-kr').remove(); }
+  $('foot').textContent = `데이터 생성: ${D.generated.replace('T', ' ').slice(0, 16)} UTC · 출처: Yahoo Finance, CNN · 투자 판단의 책임은 본인에게 있습니다.`;
 
   // ---- range ----
   const SINCE = '2026-09-01';  // default view: from September 2026
@@ -183,13 +166,12 @@
   });
 
   // ---- charts ----
-  const M = { l: 8, r: 58, t: 10, b: 22 };
+  const M = { l: 64, r: 12, t: 10, b: 22 };
   const CHARTS = [
-    { id: 'c-score', key: 'total', color: 'var(--series-1)', step: true, name: '합산 점수' },
+    { id: 'c-score', key: 'total', color: 'var(--series-1)', score: true, name: '합산 점수' },
     { id: 'c-gspc', key: 'gspc', color: 'var(--series-2)', name: 'S&P 500' },
     { id: 'c-ixic', key: 'ixic', color: 'var(--series-3)', name: '나스닥 종합' },
   ];
-  if (HAS_KR) CHARTS.push({ id: 'c-kr', key: 'kr_net', bars: true, name: '서학개미 순매수' });
   function niceTicks(lo, hi, n) {
     const span = hi - lo || 1, raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw)));
     const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw);
@@ -212,7 +194,7 @@
     const pw = W - M.l - M.r, ph = H - M.t - M.b, vals = D[c.key];
     const x = i => M.l + (b === a ? pw / 2 : (i - a) / (b - a) * pw);
     let lo, hi, ticks;
-    if (c.step) { lo = 0; hi = D.max_score; ticks = [0, 3, 6, 10, 15]; }
+    if (c.score) { lo = 0; hi = D.max_score; ticks = [0, 3, 5, 8, 12]; }
     else {
       lo = Infinity; hi = -Infinity;
       for (let i = a; i <= b; i++) if (vals[i] != null) { lo = Math.min(lo, vals[i]); hi = Math.max(hi, vals[i]); }
@@ -220,16 +202,16 @@
     }
     const y = v => M.t + (1 - (v - lo) / (hi - lo)) * ph;
     c.x = x; c.y = y; c.pw = pw;
-    const tierName = { 3: '사전경보', 6: '경계', 10: '강력' };
+    const tierName = { 3: '사전경보', 5: '경계', 8: '강력' };
     for (const t of ticks) {
       svg.append(el('line', { x1: M.l, x2: M.l + pw, y1: y(t), y2: y(t), stroke: t === lo ? 'var(--axis)' : 'var(--grid)', 'stroke-width': 1 }));
-      svg.append(el('text', { x: M.l + pw + 6, y: y(t) + 4 }, c.step ? (tierName[t] ? `${t} ${tierName[t]}` : t) : num(t, 0)));
+      svg.append(el('text', { x: M.l - 8, y: y(t) + 4, 'text-anchor': 'end' }, c.score ? (tierName[t] ? `${tierName[t]} ${t}` : t) : num(t, 0)));
     }
     for (const [i, label] of xTicks()) {
       svg.append(el('line', { x1: x(i), x2: x(i), y1: M.t + ph, y2: M.t + ph + 4, stroke: 'var(--axis)' }));
       svg.append(el('text', { x: x(i), y: H - 5, 'text-anchor': 'middle' }, label));
     }
-    if (c.step) {  // where five-indicator scoring starts
+    if (c.score) {  // where four-indicator scoring starts
       const f = D.five.indexOf(true);
       if (f > a && f <= b) {
         svg.append(el('line', { x1: x(f), x2: x(f), y1: M.t, y2: M.t + ph, stroke: 'var(--axis)', 'stroke-dasharray': '3 3' }));
@@ -240,55 +222,19 @@
     for (let i = a; i <= b; i++) {
       const v = vals[i]; if (v == null) { pen = false; continue; }
       const X = x(i).toFixed(1), Y = y(v).toFixed(1);
-      d += !pen ? `M${X} ${Y}` : c.step ? `H${X}${Y !== py ? 'V' + Y : ''}` : `L${X} ${Y}`;
+      d += !pen ? `M${X} ${Y}` : `L${X} ${Y}`;
       pen = true; py = Y;
     }
-    if (c.step && d) svg.append(el('path', { d: `${d}V${y(0)}H${x(a)}Z`, fill: c.color, opacity: 0.12 }));
     svg.append(el('path', { d, fill: 'none', stroke: c.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
     c.cross = el('g', { visibility: 'hidden' });
     c.cross.append(el('line', { y1: M.t, y2: M.t + ph, stroke: 'var(--text-2)', 'stroke-width': 1 }),
                    el('circle', { r: 4, fill: c.color, stroke: 'var(--surface)', 'stroke-width': 2 }));
     svg.append(c.cross);
   }
-  function drawBars(c) {
-    const svg = $(c.id); svg.replaceChildren();
-    const W = svg.clientWidth, H = +svg.getAttribute('height');
-    const pw = W - M.l - M.r, ph = H - M.t - M.b;
-    const x = i => M.l + (b === a ? pw / 2 : (i - a) / (b - a) * pw);
-    const k = Math.max(1, Math.ceil((b - a + 1) / 130)), buckets = [];   // k trading days per bar
-    for (let s = a; s <= b; s += k) {
-      let sum = 0, any = false; const e = Math.min(b, s + k - 1);
-      for (let i = s; i <= e; i++) { const n = krNet(i); if (n != null) { sum += n; any = true; } }
-      if (any) buckets.push([s, e, sum]);
-    }
-    $('kr-unit').textContent = k === 1 ? '막대 하나 = 하루' : `막대 하나 = ${k}거래일 합계`;
-    let lo = 0, hi = 0; for (const [, , v] of buckets) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
-    if (lo === hi) hi = 1;
-    const pad = (hi - lo) * 0.06; lo = lo < 0 ? lo - pad : 0; hi += pad;
-    const y = v => M.t + (1 - (v - lo) / (hi - lo)) * ph;
-    c.x = x; c.y = y; c.pw = pw;
-    for (const t of niceTicks(lo, hi, 4)) {
-      svg.append(el('line', { x1: M.l, x2: M.l + pw, y1: y(t), y2: y(t), stroke: t === 0 ? 'var(--axis)' : 'var(--grid)', 'stroke-width': 1 }));
-      svg.append(el('text', { x: M.l + pw + 6, y: y(t) + 4 }, usd(t)));
-    }
-    for (const [i, label] of xTicks()) {
-      svg.append(el('line', { x1: x(i), x2: x(i), y1: M.t + ph, y2: M.t + ph + 4, stroke: 'var(--axis)' }));
-      svg.append(el('text', { x: x(i), y: H - 5, 'text-anchor': 'middle' }, label));
-    }
-    const slot = pw / Math.max(1, (b - a) / k), bw = Math.max(1, Math.min(18, slot - 2));
-    for (const [s, e, v] of buckets) {
-      const cx = Math.max(M.l + bw / 2, Math.min(M.l + pw - bw / 2, x((s + e) / 2)));
-      const h = Math.max(1, Math.abs(y(v) - y(0)));
-      svg.append(el('rect', { x: cx - bw / 2, y: v >= 0 ? y(0) - h : y(0), width: bw, height: h, rx: Math.min(2, bw / 2), fill: v >= 0 ? 'var(--series-1)' : 'var(--neg)' }));
-    }
-    c.cross = el('g', { visibility: 'hidden' });
-    c.cross.append(el('line', { y1: M.t, y2: M.t + ph, stroke: 'var(--text-2)', 'stroke-width': 1 }), el('circle', { r: 0 }));
-    svg.append(c.cross);
-  }
   function setHover(i, px, py) {
     hover = i;
     for (const c of CHARTS) {
-      const v = c.bars ? null : D[c.key][i], X = c.x(i);
+      const v = D[c.key][i], X = c.x(i);
       c.cross.setAttribute('visibility', 'visible');
       c.cross.firstChild.setAttribute('x1', X); c.cross.firstChild.setAttribute('x2', X);
       c.cross.lastChild.setAttribute('cx', X);
@@ -301,13 +247,8 @@
       const row = document.createElement('div'); row.className = 'row';
       const key = document.createElement('span'); key.className = 'key'; key.style.borderColor = c.color;
       const val = document.createElement('b'), lab = document.createElement('span'); lab.className = 'l';
-      if (c.bars) {
-        const n = krNet(i); key.style.borderColor = n != null && n < 0 ? 'var(--neg)' : 'var(--series-1)';
-        val.textContent = n == null ? '–' : `${usd(n, true)} (매수 ${usd(D.kr_buy[i])} · 매도 ${usd(D.kr_sell[i])})`;
-        lab.textContent = c.name; row.append(key, val, lab); tip.append(row); continue;
-      }
       const v = D[c.key][i];
-      val.textContent = c.step ? `${v} / ${D.max_score}  ${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]} (12점 만점 ${s12txt(i)})` : num(v);
+      val.textContent = c.score ? `${s12txt(i)} / ${D.max_score}  ${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}` : num(v);
       lab.textContent = c.name; row.append(key, val, lab); tip.append(row);
     }
     const extra = document.createElement('div'); extra.className = 'extra';
@@ -344,7 +285,7 @@
       match++; if (shown >= CAP) continue; shown++;
       const tr = document.createElement('tr');
       const sub = k => D.sub[k][i] == null ? '없음' : `${rawFmt(k, D.raw[k][i])} (+${D.sub[k][i]})`;
-      [D.dates[i], '$' + num(D.spy[i]), s12txt(i), `${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}`, ...INDS.map(([k]) => sub(k)), usd(krNet(i), true)]
+      [D.dates[i], '$' + num(D.spy[i]), s12txt(i), `${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}`, ...INDS.map(([k]) => sub(k))]
         .forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.append(td); });
       tb.append(tr);
     }
@@ -352,7 +293,7 @@
   }
   function render() {
     $('range').textContent = `${D.dates[a]} ~ ${D.dates[b]}`;
-    CHARTS.forEach(c => c.bars ? drawBars(c) : draw(c)); renderTable();
+    CHARTS.forEach(draw); renderTable();
   }
   $('minscore').onchange = renderTable;
   render();

@@ -140,29 +140,30 @@ class TotalScore:
     raw_max: int = field(default=0)     # 3 × number of indicators
 
 
-MAX_SCORE = 15  # totals are always reported out of 15, whatever the indicator count
+MAX_SCORE = 12  # 4 indicators × 3 points
 
 
 def scale_total(raw: float, n_indicators: int) -> int:
-    """Scale a plain sub-score sum (0..3n) to 0..MAX_SCORE. With 5 indicators this is the
-    identity; with 4 (AAII dropped in 2026-12) it is ×1.25, rounded half-to-even."""
+    """Scale a plain sub-score sum (0..3n) to 0..MAX_SCORE. With the four live
+    indicators this is the identity; it only matters for historical days that lack
+    one (CNN F&G before 2021), which are scaled by ratio."""
     if n_indicators <= 0:
         return 0
     return int(round(raw * MAX_SCORE / (3 * n_indicators)))
 
 
 def determine_level(total: int, has_strong_sub: bool = False) -> str:
-    """5-tier total-level mapping. WATCH and NOTICE share the same total range (3–5)
+    """5-tier total-level mapping. WATCH and NOTICE share the same total range (3–4)
     but split by whether any individual indicator hit +3 strong:
-      - total ≥ 10:                STRONG
-      - total 6–9:                 ALERT
-      - total 3–5 + strong sub:    WATCH   (a single indicator is screaming)
-      - total 3–5 + no strong sub: NOTICE  (broad mild weakness — heads-up)
+      - total ≥ 8:                 STRONG
+      - total 5–7:                 ALERT
+      - total 3–4 + strong sub:    WATCH   (a single indicator is screaming)
+      - total 3–4 + no strong sub: NOTICE  (broad mild weakness — heads-up)
       - total 0–2:                 NORMAL  (a strong sub-score alone implies total ≥ 3)
     """
-    if total >= 10:
+    if total >= 8:
         return STRONG
-    if total >= 6:
+    if total >= 5:
         return ALERT
     if total >= 3:
         return WATCH if has_strong_sub else NOTICE

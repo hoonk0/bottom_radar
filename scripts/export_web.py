@@ -6,7 +6,7 @@ and writes web/data.js. Read-only towards the rest of the project: no state, no 
     python -m scripts.export_web
 
 Days missing an indicator (CNN F&G before 2021) are scored
-from the remaining indicators and scaled to 15 points.
+from the remaining indicators and scaled to 12 points by ratio.
 """
 from __future__ import annotations
 
@@ -23,7 +23,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.analysis import INDICATOR_ORDER, build_indicator_series, daily_scores, fetch_all  # noqa: E402
-from src.fetchers.seibro import fetch_us_stock_flows  # noqa: E402
 from src.indicators import score as score_mod  # noqa: E402
 
 OUT_PATH = ROOT / "web" / "data.js"
@@ -50,7 +49,7 @@ def build() -> dict:
     scores = daily_scores(data, start=START)
     idx = scores.index
 
-    # Four indicators (12 points) are scaled to 15; days missing F&G (before 2021) are scaled
+    # Four indicators = 12 points. Days missing F&G (before 2021) are scaled by ratio
     # from the three that have data.
     present = scores.notna().sum(axis=1)
     has_all = present == len(INDICATOR_ORDER)
@@ -74,21 +73,6 @@ def build() -> dict:
         h.index = pd.DatetimeIndex(h.index.tz_localize(None)).normalize()
         indexes[key] = _clean(h.reindex(idx), 2)
 
-    # Korean retail flows into US stocks ($M). Settlement dates follow the Korean
-    # calendar, so each one is booked on the next US trading day at or after it.
-    # Optional: the dashboard simply drops the chart if SEIBro is unreachable.
-    flows = {}
-    try:
-        f = fetch_us_stock_flows()
-        pos = idx.searchsorted(f.index)
-        f = f[pos < len(idx)].groupby(pos[pos < len(idx)]).sum()
-        for col in ("buy", "sell"):
-            s = pd.Series(float("nan"), index=range(len(idx)))
-            s.loc[f.index] = f[col].values / 1e6
-            flows[f"kr_{col}"] = _clean(s, 1)
-    except Exception as e:
-        print(f"SEIBro flows skipped: {e}", file=sys.stderr)
-
     return {
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "max_score": score_mod.MAX_SCORE,
@@ -100,7 +84,6 @@ def build() -> dict:
         "sub": {k: _clean(scores[k]) for k in INDICATOR_ORDER},
         "raw": raw,
         **indexes,
-        **flows,
     }
 
 
