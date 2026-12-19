@@ -48,6 +48,15 @@
   .filters .range { color: var(--text-2); margin-left: 8px; font-size: 13px; }
   .filters input[type=date] { font: inherit; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; color-scheme: inherit; }
   [hidden] { display: none !important; }
+  .gauge { position: relative; height: 8px; display: flex; gap: 2px; margin: 12px 0 3px; }
+  .gauge span { height: 100%; border-radius: 2px; opacity: .6; }
+  .gauge i { position: absolute; top: -4px; width: 4px; height: 16px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface); transform: translateX(-50%); }
+  .gticks { position: relative; height: 15px; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .gticks b { position: absolute; transform: translateX(-50%); font-weight: 400; white-space: nowrap; }
+  .today { margin-bottom: 12px; }
+  .today p { margin: 0; } .today p + p { margin-top: 6px; color: var(--text-2); font-size: 13px; }
+  #events tr.go { cursor: pointer; }
+  #events tr.go:hover td, #events tr.go:focus td { background: color-mix(in srgb, var(--text) 7%, transparent); }
   .tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--border); margin: 0 0 14px; }
   .tabs button { font: inherit; font-weight: 550; color: var(--text-2); background: none; border: 0; border-bottom: 2px solid transparent;
                  padding: 8px 14px; margin-bottom: -1px; cursor: pointer; white-space: nowrap; }
@@ -104,10 +113,12 @@
   <div class="warn" id="warn"></div>
 
   <div class="tiles">
-    <div class="card tile"><div class="k">합산 점수</div><div class="v" id="t-score"></div><div class="d" id="t-level"></div></div>
+    <div class="card tile"><div class="k">합산 점수</div><div class="v" id="t-score"></div><div class="d" id="t-level"></div><div class="gauge" id="gauge" role="img"></div><div class="gticks" id="gticks"></div></div>
     <div class="card tile"><div class="k">S&amp;P 500</div><div class="v" id="t-gspc"></div><div class="d" id="t-gspc-d"></div><div class="k" id="t-gspc-m"></div></div>
     <div class="card tile"><div class="k">나스닥 종합</div><div class="v" id="t-ixic"></div><div class="d" id="t-ixic-d"></div><div class="k" id="t-ixic-m"></div></div>
+    <div class="card tile"><div class="k">마지막 경계 신호 (5점 이상)</div><div class="v" id="t-last" style="font-size:22px;line-height:1.64"></div><div class="d" id="t-last-d"></div></div>
   </div>
+  <div class="card today"><p id="today-sum"></p><p id="today-sim"></p></div>
   <div class="card inds" id="inds"></div>
 
   <nav class="tabs" id="tabs" role="tablist" aria-label="메뉴"></nav>
@@ -249,11 +260,11 @@ function main() {
   const SINCE = '2026-09-01';  // default view: from September 2026
   let sinceIdx = D.dates.findIndex(d => d >= SINCE); if (sinceIdx < 0) sinceIdx = Math.max(0, N - 63);
   const PRESETS = [['2026년 9월~', N - sinceIdx], ['3개월', 63], ['1년', 252], ['5년', 1260], ['전체', N]];
-  let a = sinceIdx, b = last, hover = null;
+  let a = sinceIdx, b = last, hover = null, focusIdx = null;
   PRESETS.forEach(([label, days], pi) => {
     const btn = document.createElement('button'); btn.textContent = label; btn.type = 'button';
     btn.setAttribute('aria-pressed', pi === 0);
-    btn.onclick = () => { a = Math.max(0, N - days); b = last; hover = null; hideTip();
+    btn.onclick = () => { a = Math.max(0, N - days); b = last; hover = null; focusIdx = null; hideTip();
       document.querySelectorAll('#filters button').forEach(x => x.setAttribute('aria-pressed', x === btn)); render(); };
     $('filters').insertBefore(btn, document.querySelector('#filters .dates'));
   });
@@ -366,6 +377,10 @@ function main() {
         svg.append(el('rect', { x: x0, y: M.t, width: Math.max(1, x1 - x0), height: ph, fill: BANDS[k][3], opacity: 0.45 }));
         i = j;
       }
+    }
+    if (focusIdx != null && focusIdx >= a && focusIdx <= b) {   // signal picked in the signal list
+      svg.append(el('line', { x1: x(focusIdx), x2: x(focusIdx), y1: M.t, y2: M.t + ph, stroke: 'var(--text)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }));
+      if (c.score) svg.append(el('text', { x: x(focusIdx) - 5, y: M.t + 10, 'text-anchor': 'end', style: 'fill: var(--text)' }, `신호 시작 ${D.dates[focusIdx]}`));
     }
     if (c.ma) {
       let m = '', mp = false;
@@ -536,11 +551,18 @@ function main() {
       [D.dates[i], D.dates[e.end], e.days + '일', `${Number.isInteger(e.peak) ? e.peak : e.peak.toFixed(1)}${D.five[e.peakAt] ? '' : '*'} (${D.dates[e.peakAt]})`,
        '$' + num(D.spy[i]), u == null ? '–' : u ? '위' : '아래', pct(wa[i]), fwd1y(D.spy, i), fwd1y(D.ixic, i)]
         .forEach(x => { const td = document.createElement('td'); td.textContent = x; tr.append(td); });
+      tr.className = 'go'; tr.tabIndex = 0; tr.title = '이 시기의 차트 보기';
+      tr.onclick = () => focusEvent(e); tr.onkeydown = ev => { if (ev.key === 'Enter') focusEvent(e); };
       tb.append(tr);
     }
     if (!list.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 9; td.className = 'empty'; td.textContent = '조회 기간에 해당하는 신호가 없습니다. 기간을 넓혀 보세요.'; tr.append(td); tb.append(tr); }
     $('evcount').textContent = `· ${list.length}건` + (n ? ` · 시작일에 샀다면 1년 후 SPY 평균 ${pct(sum / n)}, 승률 ${(win / n * 100).toFixed(0)}% (1년 지난 ${n}건)` : '');
-    $('ev-note').textContent = `점수가 ${min}점 이상이었던 날들을 하나의 신호로 묶었습니다. 사이가 ${EV_GAP}거래일 이하로 끊긴 경우는 같은 신호로 봅니다. 200일선·수익률·최대 하락은 모두 시작일 종가 기준이고, 최신순입니다.`;
+    $('ev-note').textContent = `점수가 ${min}점 이상이었던 날들을 하나의 신호로 묶었습니다. 사이가 ${EV_GAP}거래일 이하로 끊긴 경우는 같은 신호로 봅니다. 200일선·수익률·최대 하락은 모두 시작일 종가 기준이고, 최신순입니다. 행을 누르면 그 시기(앞뒤 6개월)의 차트로 이동합니다.`;
+  }
+  function focusEvent(e) {
+    focusIdx = e.start; a = Math.max(0, e.start - 126); b = Math.min(last, e.end + 126);
+    document.querySelectorAll('#filters button').forEach(x => x.setAttribute('aria-pressed', false));
+    showTab('charts'); render(); $('tabs').scrollIntoView({ block: 'start' });
   }
   function renderTable() {
     const tb = $('tbody'); tb.replaceChildren();
@@ -564,7 +586,7 @@ function main() {
     let na = D.dates.findIndex(d => d >= from); if (na < 0) na = last - 1;
     let nb = last; while (nb > 0 && D.dates[nb] > to) nb--;
     if (nb <= na) { if (na < last) nb = na + 1; else na = nb - 1; }
-    a = na; b = nb; hideTip();
+    a = na; b = nb; focusIdx = null; hideTip();
     document.querySelectorAll('#filters button').forEach(x => x.setAttribute('aria-pressed', false));
     render();
   }
@@ -583,6 +605,56 @@ function main() {
     CHARTS.forEach(draw); renderStats(); renderEvents(); renderTable();
   }
   $('minscore').onchange = renderTable; $('evmin').onchange = renderEvents;
+  // ---- today: gauge, one-line summary, similar days, last signal ----
+  (function () {
+    const SEG = [[0, 3, 'var(--axis)'], [3, 5, 'var(--good)'], [5, 8, 'var(--serious)'], [8, 12, 'var(--critical)']];
+    for (const [lo, hi, color] of SEG) { const sp = document.createElement('span'); sp.style.flex = String(hi - lo); sp.style.background = color; $('gauge').append(sp); }
+    const mk = document.createElement('i'); mk.style.left = (D.total[last] / D.max_score * 100) + '%'; $('gauge').append(mk);
+    $('gauge').setAttribute('aria-label', `0~12점 중 ${D.total[last]}점`);
+    for (const [v, t] of [[0, '0'], [3, '3'], [5, '5'], [8, '8'], [12, '12']]) { const bl = document.createElement('b'); bl.style.left = (v / 12 * 100) + '%'; bl.textContent = t; $('gticks').append(bl); }
+
+    // nearest scoring threshold, compared across indicators by relative distance
+    const TH = { vix: [[22, 28, 35], 1, ''], rsi: [[35, 30, 25], -1, ''], drawdown: [[-7, -12, -18], -1, '%'], fear_greed: [[25, 15, 10], -1, ''] };
+    let near = null; const on = [];
+    for (const [k, name] of INDS) {
+      const raw = D.raw[k][last], sub = D.sub[k][last]; if (sub) on.push(`${name} +${sub}`);
+      if (raw == null) continue;
+      const v = k === 'drawdown' ? raw * 100 : raw, [ths, dir, unit] = TH[k];
+      const ti = ths.findIndex(t => dir > 0 ? v < t : v > t); if (ti < 0) continue;
+      const gap = Math.abs(ths[ti] - v), rel = gap / Math.abs(ths[ti]);
+      if (!near || rel < near.rel) near = { k, name, raw, t: ths[ti], ti, gap, rel, unit };
+    }
+    $('today-sum').textContent = `오늘 ${D.total[last]}점 · ${LEVEL[D.level[last]][0]}.`
+      + (on.length ? ` 점수를 낸 지표: ${on.join(', ')}.` : ' 점수를 낸 지표가 없습니다.')
+      + (near ? ` 다음 기준에 가장 가까운 지표는 ${near.name} ${rawFmt(near.k, near.raw)} — +${near.ti + 1}점 기준(${near.t}${near.unit})까지 ${near.gap.toFixed(1)}${near.unit ? '%p' : ''} 남았습니다.` : '');
+
+    // days like today: same score band and same side of the 200-day line, whole history
+    const kb = bandOf[last], u = up200(last);
+    if (u != null) {
+      let n = 0, sum = 0, win = 0, qn = 0, qs = 0, qw = 0, an = 0, as = 0, aw = 0;
+      for (let i = 0; i + 252 <= last; i++) {
+        if (D.spy[i] == null || S[i] == null) continue;
+        const r = (D.spy[i + 252] / D.spy[i] - 1) * 100; an++; as += r; if (r > 0) aw++;
+        if (bandOf[i] !== kb || up200(i) !== u) continue;
+        n++; sum += r; if (r > 0) win++;
+        if (D.ixic[i] != null && D.ixic[i + 252] != null) { const q = (D.ixic[i + 252] / D.ixic[i] - 1) * 100; qn++; qs += q; if (q > 0) qw++; }
+      }
+      const cond = `점수 ${kb < 0 ? '0점' : BANDS[kb][0]} · S&P 500이 200일선 ${u ? '위' : '아래'}`;
+      $('today-sim').textContent = n
+        ? `지금과 비슷했던 날(${cond})은 ${D.dates[0].slice(0, 4)}년 이후 ${n.toLocaleString()}일. 그날 샀다면 1년 후 SPY 평균 ${pct(sum / n)}, 승률 ${(win / n * 100).toFixed(0)}%`
+          + (qn ? ` · 나스닥 평균 ${pct(qs / qn)}, 승률 ${(qw / qn * 100).toFixed(0)}%` : '')
+          + `. 참고: 아무 날에나 샀을 때 SPY 평균 ${pct(as / an)}, 승률 ${(aw / an * 100).toFixed(0)}%.`
+        : `지금과 비슷했던 날(${cond})은 1년이 지난 과거 기록에 없습니다.`;
+    }
+
+    const ev = events(5), e = ev[ev.length - 1];
+    if (e) {
+      const ago = last - e.end;
+      $('t-last').textContent = D.dates[e.end];
+      $('t-last-d').textContent = ago === 0 ? '오늘 진행 중' : `${ago}거래일 전 · 그 후 SPY ${pct((D.spy[last] / D.spy[e.end] - 1) * 100)}`;
+    } else $('t-last').textContent = '없음';
+  })();
+
   // ---- menu tabs ----
   const TABS = [['charts', '차트'], ['inds', '지표별'], ['stats', '성적표'], ['events', '신호 목록'], ['daily', '날짜별'], ['about', '설명']];
   function showTab(t) {
