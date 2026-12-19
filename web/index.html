@@ -64,7 +64,7 @@
   summary { cursor: pointer; color: var(--text-2); padding: 6px 0; }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   th, td { text-align: right; padding: 4px 10px; border-bottom: 1px solid var(--grid); }
-  th:first-child, td:first-child, th:nth-child(4), td:nth-child(4) { text-align: left; }
+  th:first-child, td:first-child, th:nth-child(5), td:nth-child(5) { text-align: left; }
   .tablewrap { overflow-x: auto; }
   .tfilter { margin: 4px 0 10px; color: var(--text-2); }
   .tfilter select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
@@ -101,16 +101,15 @@
     <div class="tfilter"><label>표시할 날: <select id="minscore">
       <option value="0">전체</option><option value="1">점수 1점 이상</option><option value="3">3점 이상</option>
       <option value="5">5점 이상 (경계)</option><option value="8">8점 이상 (강력)</option></select></label>
-      <span id="tcount"></span> · 점수는 12점 만점(지표 4개 × 3점). 지표 데이터가 없는 날은 있는 지표만으로 12점 만점에 맞춰 비율 환산하고 * 로 표시.</div>
-    <div class="tablewrap"><table><thead><tr><th>날짜</th><th>SPY 종가</th><th>점수 (12점 만점)</th><th>단계</th><th>VIX</th><th>RSI</th><th>낙폭</th><th>F&amp;G</th></tr></thead><tbody id="tbody"></tbody></table></div>
+      <span id="tcount"></span> · 점수는 12점 만점(지표 4개 × 3점). 지표 데이터가 없는 날은 있는 지표만으로 12점 만점에 맞춰 비율 환산하고 * 로 표시. 1년 후 SPY는 그날 종가 대비 252거래일 뒤 종가의 등락률.</div>
+    <div class="tablewrap"><table><thead><tr><th>날짜</th><th>SPY 종가</th><th>1년 후 SPY</th><th>점수 (12점 만점)</th><th>단계</th><th>VIX</th><th>RSI</th><th>낙폭</th><th>F&amp;G</th></tr></thead><tbody id="tbody"></tbody></table></div>
   </details>
   <p class="foot" id="foot"></p>
 </main>
 <div id="tip" role="status"></div>
 
-<script src="data.js"></script>
 <script>
-(function () {
+function main() {
   const D = window.RADAR_DATA;
   if (!D) { document.getElementById('asof').textContent = 'data.js 가 없습니다 — python -m scripts.export_web 를 먼저 실행하세요.'; return; }
   const N = D.dates.length, last = N - 1;
@@ -277,6 +276,8 @@
       const r = svg.getBoundingClientRect(); setHover(i, r.left + c.x(i), r.top + 20);
     });
   }
+  // SPY return 252 trading days later (same definition as the Telegram 1-year stats).
+  const fwd1y = i => { const j = i + 252; if (j > last) return '진행 중'; const r = (D.spy[j] / D.spy[i] - 1) * 100; return (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%'; };
   function renderTable() {
     const tb = $('tbody'); tb.replaceChildren();
     const min = +$('minscore').value, CAP = 1000; let shown = 0, match = 0;
@@ -285,7 +286,7 @@
       match++; if (shown >= CAP) continue; shown++;
       const tr = document.createElement('tr');
       const sub = k => D.sub[k][i] == null ? '없음' : `${rawFmt(k, D.raw[k][i])} (+${D.sub[k][i]})`;
-      [D.dates[i], '$' + num(D.spy[i]), s12txt(i), `${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}`, ...INDS.map(([k]) => sub(k))]
+      [D.dates[i], '$' + num(D.spy[i]), fwd1y(i), s12txt(i), `${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}`, ...INDS.map(([k]) => sub(k))]
         .forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.append(td); });
       tb.append(tr);
     }
@@ -298,6 +299,13 @@
   $('minscore').onchange = renderTable;
   render();
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { hideTip(); render(); }, 100); });
+}
+// Load data.js with an hourly cache-buster so a browser never pairs a new page with stale data.
+(function () {
+  const s = document.createElement('script');
+  s.src = 'data.js?v=' + Math.floor(Date.now() / 3600000);
+  s.onload = main; s.onerror = main;
+  document.head.append(s);
 })();
 </script>
 </body>
