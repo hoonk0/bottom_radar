@@ -12,7 +12,7 @@
     --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
     --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
     --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d;
-    --up: #006c10; --down: #dc3c3d; --neg: #ec4647;
+    --up: #006c10; --down: #dc3c3d; --ma: #6a4ce2;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -21,7 +21,7 @@
       --text: #efefef; --text-2: #9c9c9c;
       --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
       --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
-      --up: #53c556; --down: #eb6263; --neg: #eb6263;
+      --up: #53c556; --down: #eb6263; --ma: #9887ef;
     }
   }
   * { box-sizing: border-box; }
@@ -50,6 +50,11 @@
   .chart { margin-bottom: 12px; position: relative; }
   .chart h2 { font-size: 14px; margin: 0; }
   .chart .note { color: var(--text-2); font-size: 12.5px; margin: 0 0 6px; }
+  .marks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -4px 0 12px; color: var(--text-2); font-size: 13px; }
+  .marks button { font: inherit; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .marks button i { width: 3px; height: 14px; border-radius: 1px; display: inline-block; }
+  .marks button[aria-pressed="true"] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+  .lg { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin: 0 4px 0 8px; }
   .chart svg { display: block; width: 100%; touch-action: pan-y; outline-offset: 4px; cursor: crosshair; user-select: none; }
   svg text { fill: var(--text-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
   #tip { position: fixed; pointer-events: none; z-index: 10; display: none; min-width: 190px;
@@ -90,12 +95,14 @@
 
   <div class="filters" id="filters"><span class="range dates"><label>기간 <input type="date" id="d-from" aria-label="시작일"></label> ~ <input type="date" id="d-to" aria-label="종료일"></span><span class="range">· 그래프 위에서 마우스 휠: 기간 확대/축소 · 드래그: 좌우 이동</span></div>
 
+  <div class="marks" id="marks"><span>점수 구간을 누르면 그 점수였던 날이 세 그래프에 세로선으로 표시됩니다:</span></div>
+
   <div class="card chart"><h2>합산 점수 (0~12)</h2>
     <p class="note">4개 지표 × 3점 = 12점 만점. 3점 이상 사전경보 · 5점 이상 경계 · 8점 이상 강력. F&amp;G 기록이 없는 2021년 이전은 3개 지표 점수를 12점 만점에 맞춰 비율 환산.</p>
     <svg id="c-score" height="200" tabindex="0" role="img" aria-label="일별 합산 점수 추이. 좌우 화살표로 날짜 이동"></svg></div>
-  <div class="card chart"><h2>S&amp;P 500</h2><p class="note">종가</p>
+  <div class="card chart"><h2>S&amp;P 500</h2><p class="note"><span class="lg" style="border-color:var(--series-2);margin-left:0"></span>종가<span class="lg" style="border-color:var(--ma)"></span>200일 이동평균선</p>
     <svg id="c-gspc" height="200" tabindex="0" role="img" aria-label="S&P 500 종가 추이"></svg></div>
-  <div class="card chart"><h2>나스닥 종합</h2><p class="note">종가</p>
+  <div class="card chart"><h2>나스닥 종합</h2><p class="note"><span class="lg" style="border-color:var(--series-3);margin-left:0"></span>종가<span class="lg" style="border-color:var(--ma)"></span>200일 이동평균선</p>
     <svg id="c-ixic" height="200" tabindex="0" role="img" aria-label="나스닥 종합지수 종가 추이"></svg></div>
 
   <div class="card chart"><h2>이 점수일 때 샀다면 — 1년 후 SPY</h2>
@@ -174,9 +181,30 @@ function main() {
   const M = { l: 12, r: 76, t: 10, b: 24 };
   const CHARTS = [
     { id: 'c-score', key: 'total', color: 'var(--series-1)', score: true, name: '합산 점수' },
-    { id: 'c-gspc', key: 'gspc', color: 'var(--series-2)', name: 'S&P 500' },
-    { id: 'c-ixic', key: 'ixic', color: 'var(--series-3)', name: '나스닥 종합' },
+    { id: 'c-gspc', key: 'gspc', color: 'var(--series-2)', name: 'S&P 500', ma: true },
+    { id: 'c-ixic', key: 'ixic', color: 'var(--series-3)', name: '나스닥 종합', ma: true },
   ];
+  // 200-day simple moving average of the close (null until 200 days exist).
+  const MA_DAYS = 200, MA = {};
+  for (const c of CHARTS) if (c.ma) {
+    const v = D[c.key], out = new Array(N).fill(null); let sum = 0, cnt = 0;
+    for (let i = 0; i < N; i++) {
+      if (v[i] != null) { sum += v[i]; cnt++; }
+      if (i >= MA_DAYS && v[i - MA_DAYS] != null) { sum -= v[i - MA_DAYS]; cnt--; }
+      if (i >= MA_DAYS - 1 && cnt === MA_DAYS) out[i] = sum / MA_DAYS;
+    }
+    MA[c.key] = out;
+  }
+  // Score bands that can be marked on all three charts as vertical lines.
+  const BANDS = [['3~5점', 3, 6, 'var(--good)'], ['6~8점', 6, 9, 'var(--warning)'], ['9~11점', 9, 12, 'var(--serious)'], ['12점', 12, 99, 'var(--critical)']];
+  const bandOf = D.dates.map((_, i) => { const sc = s12(i); return sc ? BANDS.findIndex(([, lo, hi]) => sc.v >= lo && sc.v < hi) : -1; });
+  const marked = new Set();
+  BANDS.forEach(([label, , , color], k) => {
+    const btn = document.createElement('button'), sw = document.createElement('i');
+    btn.type = 'button'; btn.setAttribute('aria-pressed', false); sw.style.background = color; btn.append(sw, label);
+    btn.onclick = () => { marked.has(k) ? marked.delete(k) : marked.add(k); btn.setAttribute('aria-pressed', marked.has(k)); CHARTS.forEach(draw); };
+    $('marks').append(btn);
+  });
   function niceTicks(lo, hi, n) {
     const span = hi - lo || 1, raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw)));
     const step = [1, 2, 2.5, 5, 10].map(m => m * p).find(s => s >= raw);
@@ -210,6 +238,7 @@ function main() {
     else {
       lo = Infinity; hi = -Infinity;
       for (let i = a; i <= b; i++) if (vals[i] != null) { lo = Math.min(lo, vals[i]); hi = Math.max(hi, vals[i]); }
+      if (c.ma) for (let i = a; i <= b; i++) { const m = MA[c.key][i]; if (m != null) { lo = Math.min(lo, m); hi = Math.max(hi, m); } }
       const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad; ticks = niceTicks(lo, hi, 5);
     }
     const y = v => M.t + (1 - (v - lo) / (hi - lo)) * ph;
@@ -231,6 +260,21 @@ function main() {
         svg.append(el('line', { x1: x(f), x2: x(f), y1: M.t, y2: M.t + ph, stroke: 'var(--axis)', 'stroke-dasharray': '3 3' }));
         svg.append(el('text', { x: x(f) + 5, y: M.t + 10 }, 'F&G 포함 →'));
       }
+    }
+    if (marked.size) {            // marked score bands: one vertical line per day, runs merged
+      const half = Math.max(0.5, pw / Math.max(1, b - a) / 2);
+      for (let i = a; i <= b; i++) {
+        const k = bandOf[i]; if (k < 0 || !marked.has(k)) continue;
+        let j = i; while (j < b && bandOf[j + 1] === k) j++;
+        const x0 = Math.max(M.l, x(i) - half), x1 = Math.min(M.l + pw, x(j) + half);
+        svg.append(el('rect', { x: x0, y: M.t, width: Math.max(1, x1 - x0), height: ph, fill: BANDS[k][3], opacity: 0.45 }));
+        i = j;
+      }
+    }
+    if (c.ma) {
+      let m = '', mp = false;
+      for (let i = a; i <= b; i++) { const v = MA[c.key][i]; if (v == null) { mp = false; continue; } m += `${mp ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; mp = true; }
+      if (m) svg.append(el('path', { d: m, fill: 'none', stroke: 'var(--ma)', 'stroke-width': 1.5, 'stroke-linejoin': 'round' }));
     }
     let d = '', pen = false, lastV = null;
     for (let i = a; i <= b; i++) {
@@ -267,6 +311,14 @@ function main() {
       const v = D[c.key][i];
       val.textContent = c.score ? `${s12txt(i)} / ${D.max_score}  ${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}` : num(v);
       lab.textContent = c.name; row.append(key, val, lab); tip.append(row);
+      if (c.ma && MA[c.key][i] != null) {
+        const r2 = document.createElement('div'); r2.className = 'row';
+        const k2 = document.createElement('span'); k2.className = 'key'; k2.style.borderColor = 'var(--ma)';
+        const v2 = document.createElement('b'), l2 = document.createElement('span'); l2.className = 'l';
+        const gap = (v / MA[c.key][i] - 1) * 100;
+        v2.textContent = `${num(MA[c.key][i])} (종가가 ${Math.abs(gap).toFixed(1)}% ${gap >= 0 ? '위' : '아래'})`; l2.textContent = '200일선';
+        r2.append(k2, v2, l2); tip.append(r2);
+      }
     }
     const extra = document.createElement('div'); extra.className = 'extra';
     extra.textContent = INDS.map(([k, n]) => `${n.replace('SPY ', '')} ${rawFmt(k, D.raw[k][i])}`).join(' · ')
