@@ -97,9 +97,9 @@
   <div class="card chart"><h2>나스닥 종합</h2><p class="note">종가</p>
     <svg id="c-ixic" height="200" tabindex="0" role="img" aria-label="나스닥 종합지수 종가 추이"></svg></div>
 
-  <div class="card chart"><h2>이 점수 이상일 때 샀다면 — 1년 후 SPY</h2>
+  <div class="card chart"><h2>이 점수일 때 샀다면 — 1년 후 SPY</h2>
     <p class="note" id="stats-note"></p>
-    <div class="tablewrap"><table><thead><tr><th>조건</th><th>해당 일수</th><th>1년 후 평균</th><th>승률 (오른 비율)</th><th>가장 좋았을 때</th><th>가장 나빴을 때</th></tr></thead><tbody id="stats"></tbody></table></div>
+    <div class="tablewrap"><table><thead><tr><th>점수 구간</th><th>해당 일수</th><th>1년 후 평균</th><th>승률 (오른 비율)</th><th>가장 좋았을 때</th><th>가장 나빴을 때</th></tr></thead><tbody id="stats"></tbody></table></div>
   </div>
 
   <details class="card" open><summary>날짜별 점수와 SPY 가격 (선택 기간, 최신순)</summary>
@@ -312,11 +312,11 @@ function main() {
   // Buy-at-score stats over the whole history (every day at or above the score, SPY 252 trading days later).
   (function () {
     const pct = r => (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%';
-    const rows = [['3점 이상', 3], ['6점 이상', 6], ['9점 이상', 9], ['12점 (만점)', 12]];
-    for (const [label, min] of rows) {
+    const rows = [['3~5점', 3, 6], ['6~8점', 6, 9], ['9~11점', 9, 12], ['12점 (만점)', 12, 99]];
+    for (const [label, min, max] of rows) {
       let n = 0, sum = 0, win = 0, best = -Infinity, worst = Infinity;
       for (let i = 0; i + 252 <= last; i++) {
-        const sc = s12(i); if (!sc || sc.v < min || D.spy[i] == null || D.spy[i + 252] == null) continue;
+        const sc = s12(i); if (!sc || sc.v < min || sc.v >= max || D.spy[i] == null || D.spy[i + 252] == null) continue;
         const r = (D.spy[i + 252] / D.spy[i] - 1) * 100; n++; sum += r; if (r > 0) win++; best = Math.max(best, r); worst = Math.min(worst, r);
       }
       const tr = document.createElement('tr');
@@ -324,7 +324,7 @@ function main() {
         .forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.append(td); });
       $('stats').append(tr);
     }
-    $('stats-note').textContent = `${D.dates[0].slice(0, 4)}년부터 1년 뒤 결과가 나온 모든 날(~${D.dates[last - 252]}) 기준. 점수가 그 값 이상이었던 모든 날에 SPY를 종가로 샀다고 가정하고 252거래일 뒤 종가와 비교. 기간 선택과 무관하게 전체 기록으로 계산.`;
+    $('stats-note').textContent = `${D.dates[0].slice(0, 4)}년부터 1년 뒤 결과가 나온 모든 날(~${D.dates[last - 252]}) 기준. 점수가 그 구간이었던 모든 날에 SPY를 종가로 샀다고 가정하고 252거래일 뒤 종가와 비교. 기간 선택과 무관하게 전체 기록으로 계산.`;
   })();
   function renderTable() {
     const tb = $('tbody'); tb.replaceChildren();
