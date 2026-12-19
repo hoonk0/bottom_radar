@@ -46,6 +46,7 @@
                     border-radius: 8px; padding: 5px 12px; cursor: pointer; }
   .filters button[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
   .filters .range { color: var(--text-2); margin-left: 8px; font-size: 13px; }
+  .filters input[type=date] { font: inherit; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; color-scheme: inherit; }
   .chart { margin-bottom: 12px; position: relative; }
   .chart h2 { font-size: 14px; margin: 0; }
   .chart .note { color: var(--text-2); font-size: 12.5px; margin: 0 0 6px; }
@@ -87,7 +88,7 @@
   </div>
   <div class="card inds" id="inds"></div>
 
-  <div class="filters" id="filters"><span class="range" id="range"></span><span class="range">· 그래프 위에서 마우스 휠: 기간 확대/축소 · 드래그: 좌우 이동</span></div>
+  <div class="filters" id="filters"><span class="range dates"><label>기간 <input type="date" id="d-from" aria-label="시작일"></label> ~ <input type="date" id="d-to" aria-label="종료일"></span><span class="range">· 그래프 위에서 마우스 휠: 기간 확대/축소 · 드래그: 좌우 이동</span></div>
 
   <div class="card chart"><h2>합산 점수 (0~12)</h2>
     <p class="note">4개 지표 × 3점 = 12점 만점. 3점 이상 사전경보 · 5점 이상 경계 · 8점 이상 강력. F&amp;G 기록이 없는 2021년 이전은 3개 지표 점수를 12점 만점에 맞춰 비율 환산.</p>
@@ -99,14 +100,14 @@
 
   <div class="card chart"><h2>이 점수일 때 샀다면 — 1년 후 SPY</h2>
     <p class="note" id="stats-note"></p>
-    <div class="tablewrap"><table><thead><tr><th>점수 구간</th><th>해당 일수</th><th>1년 후 평균</th><th>승률 (오른 비율)</th><th>가장 좋았을 때</th><th>가장 나빴을 때</th></tr></thead><tbody id="stats"></tbody></table></div>
+    <div class="tablewrap"><table><thead><tr><th>점수 구간</th><th>해당 일수</th><th>1년 지난 날</th><th>1년 후 평균</th><th>승률</th><th>가장 좋았을 때</th><th>가장 나빴을 때</th><th>아직 1년 안 된 날</th></tr></thead><tbody id="stats"></tbody></table></div>
   </div>
 
   <details class="card" open><summary>날짜별 점수와 SPY 가격 (선택 기간, 최신순)</summary>
     <div class="tfilter"><label>표시할 날: <select id="minscore">
       <option value="0">전체</option><option value="1">점수 1점 이상</option><option value="3">3점 이상</option>
       <option value="5">5점 이상 (경계)</option><option value="8">8점 이상 (강력)</option></select></label>
-      <span id="tcount"></span> · 점수는 12점 만점(지표 4개 × 3점). 지표 데이터가 없는 날은 있는 지표만으로 12점 만점에 맞춰 비율 환산하고 * 로 표시. 1년 후 SPY는 그날 종가 대비 252거래일 뒤 종가의 등락률.</div>
+      <span id="tcount"></span> · 점수는 12점 만점(지표 4개 × 3점). 지표 데이터가 없는 날은 있는 지표만으로 12점 만점에 맞춰 비율 환산하고 * 로 표시. 1년 후 SPY는 그날 종가 대비 252거래일 뒤 종가의 등락률. 아직 1년이 안 된 날은 '진행 중'과 함께 최근 종가까지의 등락률을 표시.</div>
     <div class="tablewrap"><table id="daily"><thead><tr><th>날짜</th><th>SPY 종가</th><th>1년 후 SPY</th><th>점수 (12점 만점)</th><th>단계</th><th>VIX</th><th>RSI</th><th>낙폭</th><th>F&amp;G</th></tr></thead><tbody id="tbody"></tbody></table></div>
   </details>
   <p class="foot" id="foot"></p>
@@ -166,7 +167,7 @@ function main() {
     btn.setAttribute('aria-pressed', pi === 0);
     btn.onclick = () => { a = Math.max(0, N - days); b = last; hover = null; hideTip();
       document.querySelectorAll('#filters button').forEach(x => x.setAttribute('aria-pressed', x === btn)); render(); };
-    $('filters').insertBefore(btn, $('range'));
+    $('filters').insertBefore(btn, document.querySelector('#filters .dates'));
   });
 
   // ---- charts ----
@@ -308,28 +309,27 @@ function main() {
     });
   }
   // SPY return 252 trading days later (same definition as the Telegram 1-year stats).
-  const fwd1y = i => { const j = i + 252; if (j > last) return '진행 중'; const r = (D.spy[j] / D.spy[i] - 1) * 100; return (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%'; };
+  const fwd1y = i => { const open = i + 252 > last, r = (D.spy[open ? last : i + 252] / D.spy[i] - 1) * 100, t = (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%'; return open ? `진행 중 (${t})` : t; };
   // Buy-at-score stats for the selected period (every day in the score band, SPY 252 trading days later).
   function renderStats() {
     const pct = r => (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%';
     const rows = [['3~5점', 3, 6], ['6~8점', 6, 9], ['9~11점', 9, 12], ['12점 (만점)', 12, 99]];
-    const end = Math.min(b, last - 252);     // last day whose 1-year result is known
     $('stats').replaceChildren();
     for (const [label, min, max] of rows) {
-      let n = 0, sum = 0, win = 0, best = -Infinity, worst = Infinity;
-      for (let i = a; i <= end; i++) {
-        const sc = s12(i); if (!sc || sc.v < min || sc.v >= max || D.spy[i] == null || D.spy[i + 252] == null) continue;
+      let n = 0, sum = 0, win = 0, best = -Infinity, worst = Infinity, open = 0, openSum = 0;
+      for (let i = a; i <= b; i++) {
+        const sc = s12(i); if (!sc || sc.v < min || sc.v >= max || D.spy[i] == null) continue;
+        if (i + 252 > last) { open++; openSum += (D.spy[last] / D.spy[i] - 1) * 100; continue; }   // 1 year not up yet
         const r = (D.spy[i + 252] / D.spy[i] - 1) * 100; n++; sum += r; if (r > 0) win++; best = Math.max(best, r); worst = Math.min(worst, r);
       }
       const tr = document.createElement('tr');
-      (n ? [label, n.toLocaleString() + '일', pct(sum / n), (win / n * 100).toFixed(0) + '%', pct(best), pct(worst)] : [label, '0일', '–', '–', '–', '–'])
+      [label, (n + open).toLocaleString() + '일',
+       ...(n ? [n.toLocaleString() + '일', pct(sum / n), (win / n * 100).toFixed(0) + '%', pct(best), pct(worst)] : ['0일', '–', '–', '–', '–']),
+       open ? `${open}일 · 현재까지 평균 ${pct(openSum / open)}` : '–']
         .forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.append(td); });
       $('stats').append(tr);
     }
-    $('stats-note').textContent = (end >= a
-      ? `조회 기간 중 1년 뒤 결과가 나온 날(${D.dates[a]} ~ ${D.dates[end]})만 계산.`
-      : '조회 기간 안에 1년 뒤 결과가 나온 날이 아직 없습니다. 기간을 넓혀 보세요.')
-      + ' 점수가 그 구간이었던 모든 날에 SPY를 종가로 샀다고 가정하고 252거래일 뒤 종가와 비교. 위 기간 버튼이나 휠로 기간을 바꾸면 함께 바뀝니다.';
+    $('stats-note').textContent = `조회 기간(${D.dates[a]} ~ ${D.dates[b]})에 점수가 그 구간이었던 모든 날에 SPY를 종가로 샀다고 가정. 1년 후 평균·승률은 252거래일이 지난 날만 계산하고, 아직 1년이 안 된 날은 맨 오른쪽에 ${D.dates[last]} 종가까지의 수익률로 따로 표시.`;
   }
   function renderTable() {
     const tb = $('tbody'); tb.replaceChildren();
@@ -346,17 +346,29 @@ function main() {
     $('tcount').textContent = `${match.toLocaleString()}일` + (match > shown ? ` 중 최신 ${shown}일 표시` : '');
   }
   const MIN_SPAN = 15;
+  const syncDates = () => { $('d-from').value = D.dates[a]; $('d-to').value = D.dates[b]; };
+  $('d-from').min = $('d-to').min = D.dates[0]; $('d-from').max = $('d-to').max = D.dates[last];
+  function applyDates() {                // typed dates → nearest trading days
+    const from = $('d-from').value, to = $('d-to').value; if (!from || !to) return;
+    let na = D.dates.findIndex(d => d >= from); if (na < 0) na = last - 1;
+    let nb = last; while (nb > 0 && D.dates[nb] > to) nb--;
+    if (nb <= na) { if (na < last) nb = na + 1; else na = nb - 1; }
+    a = na; b = nb; hideTip();
+    document.querySelectorAll('#filters button').forEach(x => x.setAttribute('aria-pressed', false));
+    render();
+  }
+  $('d-from').onchange = applyDates; $('d-to').onchange = applyDates;
   let raf = 0, tableTimer = 0;
   function setRange(start, span) {       // clamp to the data, redraw charts now, table shortly after
     span = Math.round(Math.max(MIN_SPAN, Math.min(N - 1, span)));
     a = Math.round(Math.max(0, Math.min(N - 1 - span, start))); b = a + span;
     document.querySelectorAll('#filters button').forEach(x => x.setAttribute('aria-pressed', false));
     cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(() => { $('range').textContent = `${D.dates[a]} ~ ${D.dates[b]}`; CHARTS.forEach(draw); });
+    raf = requestAnimationFrame(() => { syncDates(); CHARTS.forEach(draw); });
     clearTimeout(tableTimer); tableTimer = setTimeout(() => { renderStats(); renderTable(); }, 250);
   }
   function render() {
-    $('range').textContent = `${D.dates[a]} ~ ${D.dates[b]}`;
+    syncDates();
     CHARTS.forEach(draw); renderStats(); renderTable();
   }
   $('minscore').onchange = renderTable;
