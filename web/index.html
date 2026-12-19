@@ -128,7 +128,6 @@
   </div>
 
   <div class="card chart"><h2 id="stats-title"></h2>
-    <div class="marks inl" id="horizon"><span>보유 기간:</span></div>
     <p class="note" id="stats-note"></p>
     <div class="tablewrap"><table><thead><tr id="stats-head"></tr></thead><tbody id="stats"></tbody></table></div>
   </div>
@@ -458,18 +457,11 @@ function main() {
     return waCache[h] = out;
   }
   // Buy-at-score stats for the selected period, split by whether the S&P 500 was above its 200-day line.
-  const HORIZONS = [['1개월', 21], ['3개월', 63], ['6개월', 126], ['1년', 252], ['2년', 504], ['3년', 756], ['5년', 1260]];
-  let hz = 3;
-  HORIZONS.forEach(([label], k) => {
-    const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = label;
-    btn.setAttribute('aria-pressed', k === hz);
-    btn.onclick = () => { hz = k; document.querySelectorAll('#horizon button').forEach(x => x.setAttribute('aria-pressed', x === btn)); renderStats(); };
-    $('horizon').append(btn);
-  });
+  const HORIZON = ['1년', 252];
   const TREND = ['전체', '200일선 위', '200일선 아래'];
   function renderStats() {
-    const [hl, h] = HORIZONS[hz], wa = worstAfter(h);
-    const mk = () => ({ n: 0, sum: 0, win: 0, best: -Infinity, worst: Infinity, qn: 0, qsum: 0, qwin: 0, dd: 0, ddw: 0, open: 0, openSum: 0 });
+    const [hl, h] = HORIZON;
+    const mk = () => ({ n: 0, sum: 0, win: 0, best: -Infinity, worst: Infinity, qn: 0, qsum: 0, qwin: 0, open: 0, openSum: 0 });
     const acc = BANDS.map(() => [mk(), mk(), mk()]);
     for (let i = a; i <= b; i++) {
       const k = bandOf[i]; if (k < 0 || D.spy[i] == null) continue;
@@ -480,12 +472,11 @@ function main() {
         const s = acc[k][t];
         if (open) { s.open++; s.openSum += r; continue; }
         s.n++; s.sum += r; if (r > 0) s.win++; s.best = Math.max(s.best, r); s.worst = Math.min(s.worst, r);
-        s.dd += wa[i]; s.ddw = Math.min(s.ddw, wa[i]);
         if (q != null) { s.qn++; s.qsum += q; if (q > 0) s.qwin++; }
       }
     }
     $('stats-title').textContent = `이 점수일 때 샀다면 — ${hl} 후`;
-    $('stats-head').replaceChildren(...['구간', 'S&P 500 추세', '일수', `${hl} 지난 날`, 'SPY 평균', '승률', '나스닥 평균', '승률', 'SPY 최고 / 최저', '최대 하락 평균 / 최악', `${hl} 안 된 날`]
+    $('stats-head').replaceChildren(...['구간', 'S&P 500 추세', '일수', `${hl} 지난 날`, 'SPY 평균', '승률', '나스닥 평균', '승률', 'SPY 최고 / 최저', `${hl} 안 된 날`]
       .map(t => { const th = document.createElement('th'); th.textContent = t; return th; }));
     $('stats').replaceChildren();
     BANDS.forEach(([label], k) => acc[k].forEach((s, t) => {
@@ -493,12 +484,12 @@ function main() {
       [t === 0 ? label : '', TREND[t], (s.n + s.open).toLocaleString() + '일', s.n.toLocaleString() + '일',
        ...(s.n ? [pct(s.sum / s.n), (s.win / s.n * 100).toFixed(0) + '%',
                   s.qn ? pct(s.qsum / s.qn) : '–', s.qn ? (s.qwin / s.qn * 100).toFixed(0) + '%' : '–',
-                  `${pct(s.best)} / ${pct(s.worst)}`, `${pct(s.dd / s.n)} / ${pct(s.ddw)}`] : ['–', '–', '–', '–', '–', '–']),
+                  `${pct(s.best)} / ${pct(s.worst)}`] : ['–', '–', '–', '–', '–']),
        s.open ? `${s.open}일 · 현재 ${pct(s.openSum / s.open)}` : '–']
         .forEach(x => { const td = document.createElement('td'); td.textContent = x; tr.append(td); });
       $('stats').append(tr);
     }));
-    $('stats-note').textContent = `조회 기간(${D.dates[a]} ~ ${D.dates[b]})에 점수가 그 구간이었던 모든 날에 종가로 샀다고 가정. 평균·승률은 ${h}거래일(${hl})이 지난 날만 계산. "200일선 위/아래"는 그날 S&P 500 종가가 200일 이동평균선 위였는지 아래였는지. 맨 오른쪽은 아직 그 기간이 안 지난 날의 수와 최근 종가까지의 평균 수익률. "최대 하락"은 산 날부터 ${hl} 안에 SPY 종가가 가장 낮았던 지점까지의 하락률. 나스닥은 나스닥 종합지수 기준.`;
+    $('stats-note').textContent = `조회 기간(${D.dates[a]} ~ ${D.dates[b]})에 점수가 그 구간이었던 모든 날에 종가로 샀다고 가정. 평균·승률은 ${h}거래일(${hl})이 지난 날만 계산. "200일선 위/아래"는 그날 S&P 500 종가가 200일 이동평균선 위였는지 아래였는지. 맨 오른쪽은 아직 그 기간이 안 지난 날의 수와 최근 종가까지의 평균 수익률. 나스닥은 나스닥 종합지수 기준.`;
   }
   // Signal events: runs of days at or above a score, merged when the gap is 10 trading days or less.
   const S = D.dates.map((_, i) => { const sc = s12(i); return sc ? sc.v : null; });
