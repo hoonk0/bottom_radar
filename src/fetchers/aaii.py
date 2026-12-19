@@ -32,6 +32,24 @@ URL = "https://www.aaii.com/files/surveys/sentiment.xls"
 FALLBACK_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "aaii_sentiment.xls"
 XLS_MAGIC = b"\xd0\xcf\x11\xe0"
 
+# Hand-maintained weeks that the free .xls no longer carries (it froze at 2026-09-10).
+RECENT_PATH = FALLBACK_PATH.parent / "aaii_recent.csv"
+
+
+def load_recent() -> pd.DataFrame:
+    """Rows from data/aaii_recent.csv as fractions (0..1), indexed by date.
+    Columns: bullish, neutral, bearish. Empty frame if the file is missing or broken —
+    a typo in a hand-edited file must not take the alert down."""
+    cols = ["bullish", "neutral", "bearish"]
+    try:
+        df = pd.read_csv(RECENT_PATH, comment="#", parse_dates=["date"])
+        for c in cols:
+            df[c] = pd.to_numeric(df[c], errors="coerce") / 100.0
+        df = df.dropna(subset=["date", "bearish"]).drop_duplicates("date", keep="last")
+        return df.set_index("date")[cols].sort_index()
+    except Exception:
+        return pd.DataFrame(columns=cols, index=pd.DatetimeIndex([]), dtype=float)
+
 
 @dataclass
 class AaiiReading:
@@ -137,7 +155,16 @@ def _parse(df: pd.DataFrame, end: Optional[datetime] = None) -> AaiiReading:
     body["__bull"] = pd.to_numeric(body.iloc[:, bull_col], errors="coerce")
     body["__neut"] = pd.to_numeric(body.iloc[:, neut_col], errors="coerce") if neut_col is not None else 0.0
     body["__bear"] = pd.to_numeric(body.iloc[:, bear_col], errors="coerce")
-    body = body.dropna(subset=["__date", "__bear"]).sort_values("__date")
+    body = body.dropna(subset=["__date", "__bear"])[["__date", "__bull", "__neut", "__bear"]]
+
+    recent = load_recent()
+    if not recent.empty:
+        extra = pd.DataFrame({
+            "__date": recent.index, "__bull": recent["bullish"].values,
+            "__neut": recent["neutral"].values, "__bear": recent["bearish"].values,
+        })
+        body = pd.concat([body, extra]).drop_duplicates("__date", keep="last")
+    body = body.sort_values("__date")
 
     if end is not None:
         cutoff = pd.Timestamp(end).normalize()

@@ -17,7 +17,7 @@ import pandas as pd
 import requests
 import yfinance as yf
 
-from src.fetchers.aaii import _cell_str, _download_bytes, _read_excel
+from src.fetchers.aaii import _cell_str, _download_bytes, _read_excel, load_recent
 from src.indicators import score as score_mod
 from src.indicators.freshness import FRESHNESS_WINDOW
 from src.indicators.rsi import wilder_rsi
@@ -169,7 +169,11 @@ def _parse_aaii_full(df: pd.DataFrame) -> pd.Series:
     body["__date"] = pd.to_datetime(body.iloc[:, date_col], errors="coerce")
     body["__bear"] = pd.to_numeric(body.iloc[:, bear_col], errors="coerce")
     body = body.dropna(subset=["__date", "__bear"]).sort_values("__date")
-    return pd.Series(body["__bear"].values, index=body["__date"].values)
+    s = pd.Series(body["__bear"].values, index=pd.DatetimeIndex(body["__date"].values))
+    recent = load_recent()["bearish"]
+    if not recent.empty:
+        s = pd.concat([s[~s.index.isin(recent.index)], recent]).sort_index()
+    return s
 
 
 def build_indicator_series(data: dict) -> dict:
@@ -369,6 +373,7 @@ def resolve_indicator(name: str) -> Optional[str]:
 # ----- Score frequency (how often each indicator reads +1/+2/+3) -----
 
 TRADING_DAYS_PER_YEAR = 252
+AAII_MAX_CARRY = 10  # trading days a weekly AAII reading stays valid when later weeks are missing
 INDICATOR_ORDER = ["vix", "rsi", "drawdown", "fear_greed", "aaii"]
 
 # Human-readable thresholds as applied by src/indicators/score.py (inclusive bounds).
@@ -386,7 +391,8 @@ def daily_scores(data: dict, start: str = "2008-01-01") -> pd.DataFrame:
     """Replay the live scoring rules (src/indicators/score.py) on every SPY trading day.
 
     Columns are indicator keys holding 0..3 (NaN where the source has no data).
-    AAII is weekly, so each day carries the latest survey, as the live bot sees it.
+    AAII is weekly, so each day carries the latest survey, as the live bot sees it —
+    but only for AAII_MAX_CARRY trading days; an older survey counts as no data.
     Drawdown includes the freshness decay."""
     spy = data["spy"]
     idx = spy.index[spy.index >= pd.Timestamp(start)]
@@ -396,7 +402,7 @@ def daily_scores(data: dict, start: str = "2008-01-01") -> pd.DataFrame:
         if s.empty:
             return pd.Series(np.nan, index=idx)
         if ffill:
-            return s.reindex(s.index.union(spy.index)).ffill().reindex(idx)
+            return s.reindex(s.index.union(spy.index)).ffill(limit=AAII_MAX_CARRY).reindex(idx)
         return s.reindex(idx)
 
     scorers = {

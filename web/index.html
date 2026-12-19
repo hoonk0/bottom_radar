@@ -87,7 +87,7 @@
   <div class="filters" id="filters"><span class="range" id="range"></span></div>
 
   <div class="card chart"><h2>합산 점수 (0~15)</h2>
-    <p class="note">3점 이상 사전경보 · 6점 이상 경계 · 10점 이상 강력. 2021년 이전은 F&amp;G 기록이 없어 4개 지표 점수를 15점 만점으로 환산.</p>
+    <p class="note">3점 이상 사전경보 · 6점 이상 경계 · 10점 이상 강력. 데이터가 없는 지표가 있는 날(2021년 이전 F&amp;G, AAII 누락 주)은 나머지 지표 점수를 15점 만점으로 환산.</p>
     <svg id="c-score" height="200" tabindex="0" role="img" aria-label="일별 합산 점수 추이. 좌우 화살표로 날짜 이동"></svg></div>
   <div class="card chart"><h2>S&amp;P 500</h2><p class="note">종가</p>
     <svg id="c-gspc" height="200" tabindex="0" role="img" aria-label="S&P 500 종가 추이"></svg></div>
@@ -142,7 +142,7 @@
   }
   if (D.aaii_as_of) {
     const age = (new Date(D.dates[last]) - new Date(D.aaii_as_of)) / 864e5;
-    if (age > 21) { $('warn').style.display = 'block'; $('warn').textContent = `⚠️ AAII 설문 데이터가 ${D.aaii_as_of} 에서 멈춰 있습니다 (${Math.round(age)}일 전). 그 이후 AAII 점수는 마지막 값으로 계산됩니다.`; }
+    if (age > 14) { $('warn').style.display = 'block'; $('warn').textContent = `⚠️ AAII 설문 데이터가 ${D.aaii_as_of} 이후 입력되지 않았습니다 (${Math.round(age)}일 전). 지금 점수는 AAII를 뺀 나머지 지표로 환산한 값입니다.`; }
   }
   $('foot').textContent = `데이터 생성: ${D.generated.replace('T', ' ').slice(0, 16)} UTC · 출처: Yahoo Finance, CNN, AAII · 투자 판단의 책임은 본인에게 있습니다.`;
 
@@ -248,7 +248,7 @@
     }
     const extra = document.createElement('div'); extra.className = 'extra';
     extra.textContent = INDS.map(([k, n]) => `${n.replace('SPY ', '')} ${rawFmt(k, D.raw[k][i])}`).join(' · ')
-      + (D.five[i] ? '' : ' (F&G 없음, 4지표 환산)');
+      + (D.five[i] ? '' : ` (${INDS.filter(([k]) => D.sub[k][i] == null).map(([, n]) => n).join(', ')} 데이터 없음 — 나머지 지표로 환산)`);
     tip.append(extra);
     tip.style.display = 'block';
     const r = tip.getBoundingClientRect();

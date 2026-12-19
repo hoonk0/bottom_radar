@@ -1,0 +1,16 @@
+# AAII weekly survey results added by hand (percent). AAII stopped updating the free
+# sentiment.xls after 2026-09-10; newer weeks are only shown on
+# https://www.aaii.com/sentimentsurvey — copy the "Week ending" date and the three
+# numbers from there each Thursday. bullish/neutral may be left empty.
+date,bullish,neutral,bearish
+2026-08-06,37.0,25.0,38.0
+2026-08-13,34.7,27.4,37.9
+2026-08-20,35.5,24.6,39.9
+2026-08-27,32.9,22.6,44.4
+2026-09-03,39.7,22.7,37.6
+2026-09-10,38.0,22.7,39.3
+2026-09-16,,,53.3
+2026-11-25,37.1,17.5,45.4
+2026-12-02,42.7,22.6,34.7
+2026-12-09,41.5,22.6,35.8
+2026-12-16,39.2,20.6,40.2

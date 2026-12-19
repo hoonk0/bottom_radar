@@ -5,8 +5,8 @@ and writes web/data.js. Read-only towards the rest of the project: no state, no 
 
     python -m scripts.export_web
 
-CNN F&G history starts in 2021, so earlier days are scored from the other four
-indicators and scaled from 12 to 15 points (same rule as forward_return_by_level).
+Days missing an indicator (CNN F&G before 2021, AAII weeks nobody entered) are scored
+from the remaining indicators and scaled to 15 points.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.analysis import INDICATOR_ORDER, build_indicator_series, daily_scores, fetch_all  # noqa: E402
+from src.analysis import AAII_MAX_CARRY, INDICATOR_ORDER, build_indicator_series, daily_scores, fetch_all  # noqa: E402
 from src.indicators import score as score_mod  # noqa: E402
 
 OUT_PATH = ROOT / "web" / "data.js"
@@ -49,11 +49,11 @@ def build() -> dict:
     scores = daily_scores(data, start=START)
     idx = scores.index
 
-    four = scores.drop(columns="fear_greed")
-    has_fg = scores["fear_greed"].notna()
-    total = scores.sum(axis=1).where(
-        has_fg, (four.sum(axis=1) * score_mod.MAX_SCORE / 12).round()
-    ).astype(int)
+    # Days missing an indicator (F&G before 2021, AAII gaps) are scaled to 15 points
+    # from the indicators that do have data.
+    present = scores.notna().sum(axis=1)
+    has_all = present == len(INDICATOR_ORDER)
+    total = (scores.sum(axis=1) * score_mod.MAX_SCORE / (present * 3)).round().astype(int)
     strong = (scores == 3).any(axis=1)
     levels = [score_mod.determine_level(t, s) for t, s in zip(total, strong)]
 
@@ -66,7 +66,7 @@ def build() -> dict:
             raw[key] = [None] * len(idx)
             continue
         if key == "aaii":
-            s = s.reindex(s.index.union(idx)).ffill()
+            s = s.reindex(s.index.union(idx)).ffill(limit=AAII_MAX_CARRY)
         raw[key] = _clean(s.reindex(idx), RAW_DECIMALS[key])
 
     indexes = {}
@@ -83,7 +83,7 @@ def build() -> dict:
         "dates": [d.strftime("%Y-%m-%d") for d in idx],
         "total": total.tolist(),
         "level": levels,
-        "five": [bool(b) for b in has_fg],
+        "five": [bool(b) for b in has_all],
         "sub": {k: _clean(scores[k]) for k in INDICATOR_ORDER},
         "raw": raw,
         **indexes,
