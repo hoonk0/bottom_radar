@@ -55,8 +55,11 @@
   .gticks b { position: absolute; transform: translateX(-50%); font-weight: 400; white-space: nowrap; }
   .today { margin-bottom: 12px; }
   .today p { margin: 0; } .today p + p { margin-top: 6px; color: var(--text-2); font-size: 13px; }
-  #events tr.go { cursor: pointer; }
-  #events tr.go:hover td, #events tr.go:focus td { background: color-mix(in srgb, var(--text) 7%, transparent); }
+  tr.go { cursor: pointer; }
+  tr.go:hover td, tr.go:focus td { background: color-mix(in srgb, var(--text) 7%, transparent); }
+  tr.sel td { background: color-mix(in srgb, var(--series-1) 22%, transparent) !important; }
+  .itab { font-size: 12.5px; margin-top: 8px; }
+  .itab th, .itab td, #ind-ep td, #ind-ep-head th { white-space: nowrap; padding: 3px 7px; }
   .tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--border); margin: 0 0 14px; }
   .tabs button { font: inherit; font-weight: 550; color: var(--text-2); background: none; border: 0; border-bottom: 2px solid transparent;
                  padding: 8px 14px; margin-bottom: -1px; cursor: pointer; white-space: nowrap; }
@@ -149,6 +152,10 @@
       <svg id="c-fg" height="130" tabindex="0" role="img" aria-label="CNN Fear and Greed 추이와 점수 기준선"></svg></div>
   </div>
 
+  <div class="card chart"><h2 id="ind-ep-title"></h2>
+    <p class="note" id="ind-ep-note"></p>
+    <div class="tablewrap" id="ind-ep-wrap"><table><thead><tr id="ind-ep-head"></tr></thead><tbody id="ind-ep"></tbody></table></div>
+  </div>
   </section>
   <section class="panel" data-tab="stats">
   <div class="card chart"><h2 id="stats-title"></h2>
@@ -564,6 +571,73 @@ function main() {
     document.querySelectorAll('#filters button').forEach(x => x.setAttribute('aria-pressed', false));
     showTab('charts'); render(); $('tabs').scrollIntoView({ block: 'start' });
   }
+  // ---- per-indicator value bands: when each happened and what SPY did a year later ----
+  const MINIS = CHARTS.filter(c => c.mini);
+  let indSel = null;
+  for (const c of MINIS) {
+    c.dir = c.th[1] > c.th[0] ? 1 : -1; c.title = $(c.id).parentNode.querySelector('h2').textContent;
+    const u = c.unit || '';
+    c.bandLabel = [0, 1, 2].map(k => k < 2 ? (c.dir > 0 ? `${c.th[k]}${u} ~ ${c.th[k + 1]}${u}` : `${c.th[k + 1]}${u} ~ ${c.th[k]}${u}`) : `${c.th[2]}${u} ${c.dir > 0 ? '이상' : '이하'}`);
+    c.band = c.vals.map(v => v == null ? -1 : c.th.filter(t => c.dir > 0 ? v >= t : v <= t).length - 1);
+    c.eps = {};
+    const wrap = document.createElement('div'); wrap.className = 'tablewrap';
+    wrap.innerHTML = '<table class="itab"><thead><tr><th>값 구간</th><th>일수</th><th>횟수</th><th>1년 후 SPY</th><th>승률</th><th>나스닥</th></tr></thead><tbody></tbody></table>';
+    $(c.id).parentNode.append(wrap); c.tb = wrap.querySelector('tbody');
+  }
+  function indEpisodes(c, k) {            // runs of days in one band, merged like the signal list
+    if (c.eps[k]) return c.eps[k];
+    const out = []; let cur = null;
+    for (let i = 0; i < N; i++) {
+      if (c.band[i] !== k) continue; const v = c.vals[i];
+      if (cur && i - cur.end <= EV_GAP + 1) { cur.end = i; cur.days++; if (c.dir > 0 ? v > cur.peak : v < cur.peak) { cur.peak = v; cur.peakAt = i; } }
+      else out.push(cur = { start: i, end: i, days: 1, peak: v, peakAt: i });
+    }
+    return c.eps[k] = out;
+  }
+  const cellRow = (cells) => { const tr = document.createElement('tr'); cells.forEach(x => { const td = document.createElement('td'); td.textContent = x; tr.append(td); }); return tr; };
+  function renderInd() {
+    for (const c of MINIS) {
+      const acc = [0, 1, 2].map(() => ({ d: 0, n: 0, sum: 0, win: 0, qn: 0, qs: 0 }));
+      for (let i = a; i <= b; i++) {
+        const k = c.band[i]; if (k < 0 || D.spy[i] == null) continue;
+        const s = acc[k]; s.d++; if (i + 252 > last) continue;
+        const r = (D.spy[i + 252] / D.spy[i] - 1) * 100; s.n++; s.sum += r; if (r > 0) s.win++;
+        if (D.ixic[i] != null && D.ixic[i + 252] != null) { s.qn++; s.qs += (D.ixic[i + 252] / D.ixic[i] - 1) * 100; }
+      }
+      c.tb.replaceChildren();
+      acc.forEach((s, k) => {
+        const cnt = indEpisodes(c, k).filter(e => e.end >= a && e.start <= b).length;
+        const tr = cellRow([`${c.bandLabel[k]} (+${k + 1})`, s.d.toLocaleString() + '일', cnt + '회', s.n ? pct(s.sum / s.n) : '–', s.n ? (s.win / s.n * 100).toFixed(0) + '%' : '–', s.qn ? pct(s.qs / s.qn) : '–']);
+        tr.className = 'go' + (indSel && indSel.c === c && indSel.k === k ? ' sel' : ''); tr.tabIndex = 0; tr.title = '이 값이었던 시기 보기';
+        const pick = () => { indSel = { c, k }; renderInd(); $('ind-ep-title').scrollIntoView({ block: 'nearest' }); };
+        tr.onclick = pick; tr.onkeydown = ev => { if (ev.key === 'Enter') pick(); };
+        c.tb.append(tr);
+      });
+    }
+    const tb = $('ind-ep'); tb.replaceChildren();
+    const common = '위 표의 1년 후 수익률은 조회 기간에 지표 값이 그 구간이었던 모든 날에 샀을 때의 평균입니다(1년이 지난 날만).';
+    if (!indSel) {
+      $('ind-ep-title').textContent = '언제 그 값이었나';
+      $('ind-ep-note').textContent = '위 표에서 값 구간을 누르면, 그 값이었던 시기와 시작일에 샀을 때의 1년 후 수익률이 여기에 나옵니다. ' + common;
+      $('ind-ep-wrap').hidden = true; return;
+    }
+    const { c, k } = indSel, list = indEpisodes(c, k).filter(e => e.end >= a && e.start <= b).reverse();
+    let n = 0, sum = 0, win = 0;
+    $('ind-ep-wrap').hidden = false;
+    $('ind-ep-head').replaceChildren(...['시작일', '마지막 날', '일수', `${c.dir > 0 ? '최고' : '최저'}값 (날짜)`, '시작일 SPY', '1년 후 SPY', '1년 후 나스닥'].map(t => { const th = document.createElement('th'); th.textContent = t; return th; }));
+    for (const e of list) {
+      const i = e.start;
+      if (i + 252 <= last) { const r = (D.spy[i + 252] / D.spy[i] - 1) * 100; n++; sum += r; if (r > 0) win++; }
+      const tr = cellRow([D.dates[i], D.dates[e.end], e.days + '일', `${c.fmt(e.peak)} (${D.dates[e.peakAt]})`, '$' + num(D.spy[i]), fwd1y(D.spy, i), fwd1y(D.ixic, i)]);
+      tr.className = 'go'; tr.tabIndex = 0; tr.title = '이 시기의 차트 보기';
+      tr.onclick = () => focusEvent(e); tr.onkeydown = ev => { if (ev.key === 'Enter') focusEvent(e); };
+      tb.append(tr);
+    }
+    if (!list.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 7; td.className = 'empty'; td.textContent = '조회 기간에 이 값이었던 날이 없습니다. 기간을 넓혀 보세요.'; tr.append(td); tb.append(tr); }
+    $('ind-ep-title').textContent = `${c.title} ${c.bandLabel[k]} (+${k + 1}점 구간) — 언제였나`;
+    $('ind-ep-note').textContent = `${list.length}회` + (n ? ` · 시작일에 샀다면 1년 후 SPY 평균 ${pct(sum / n)}, 승률 ${(win / n * 100).toFixed(0)}% (1년 지난 ${n}회)` : '')
+      + `. 사이가 ${EV_GAP}거래일 이하로 끊긴 날들은 한 번으로 묶었고 최신순입니다. 행을 누르면 그 시기의 차트로 이동합니다. ` + common;
+  }
   function renderTable() {
     const tb = $('tbody'); tb.replaceChildren();
     const min = +$('minscore').value, CAP = 1000; let shown = 0, match = 0;
@@ -598,11 +672,11 @@ function main() {
     document.querySelectorAll('#filters button').forEach(x => x.setAttribute('aria-pressed', false));
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => { syncDates(); CHARTS.forEach(draw); });
-    clearTimeout(tableTimer); tableTimer = setTimeout(() => { renderStats(); renderEvents(); renderTable(); }, 250);
+    clearTimeout(tableTimer); tableTimer = setTimeout(() => { renderStats(); renderEvents(); renderInd(); renderTable(); }, 250);
   }
   function render() {
     syncDates();
-    CHARTS.forEach(draw); renderStats(); renderEvents(); renderTable();
+    CHARTS.forEach(draw); renderStats(); renderEvents(); renderInd(); renderTable();
   }
   $('minscore').onchange = renderTable; $('evmin').onchange = renderEvents;
   // ---- today: gauge, one-line summary, similar days, last signal ----
