@@ -70,11 +70,18 @@
   summary { cursor: pointer; color: var(--text-2); padding: 6px 0; }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   th, td { text-align: right; padding: 4px 10px; border-bottom: 1px solid var(--grid); }
-  th:first-child, td:first-child, #daily th:nth-child(5), #daily td:nth-child(5) { text-align: left; }
+  th:first-child, td:first-child, #daily th:nth-child(6), #daily td:nth-child(6) { text-align: left; }
   .tablewrap { overflow-x: auto; }
   .tfilter { margin: 4px 0 10px; color: var(--text-2); }
   .tfilter select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
   th { color: var(--text-2); font-weight: 500; }
+  .minis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; margin-bottom: 12px; }
+  .minis .chart { margin-bottom: 0; min-width: 0; }
+  .marks.inl { margin: 0 0 8px; }
+  #stats td, #stats-head th, #events td, #events-head th { white-space: nowrap; padding: 4px 8px; }
+  #stats tr.first td { border-top: 2px solid var(--axis); }
+  #stats td:nth-child(2), #stats-head th:nth-child(2), #events td:nth-child(6), #events-head th:nth-child(6) { text-align: left; }
+  td.empty { text-align: center !important; color: var(--text-2); padding: 14px; }
   .about h3 { font-size: 13.5px; margin: 14px 0 4px; }
   .about th, .about td { text-align: left; }
   .about ul { margin: 12px 0 4px; padding-left: 18px; color: var(--text-2); font-size: 13px; }
@@ -92,8 +99,8 @@
 
   <div class="tiles">
     <div class="card tile"><div class="k">합산 점수</div><div class="v" id="t-score"></div><div class="d" id="t-level"></div></div>
-    <div class="card tile"><div class="k">S&amp;P 500</div><div class="v" id="t-gspc"></div><div class="d" id="t-gspc-d"></div></div>
-    <div class="card tile"><div class="k">나스닥 종합</div><div class="v" id="t-ixic"></div><div class="d" id="t-ixic-d"></div></div>
+    <div class="card tile"><div class="k">S&amp;P 500</div><div class="v" id="t-gspc"></div><div class="d" id="t-gspc-d"></div><div class="k" id="t-gspc-m"></div></div>
+    <div class="card tile"><div class="k">나스닥 종합</div><div class="v" id="t-ixic"></div><div class="d" id="t-ixic-d"></div><div class="k" id="t-ixic-m"></div></div>
   </div>
   <div class="card inds" id="inds"></div>
 
@@ -109,17 +116,37 @@
   <div class="card chart"><h2>나스닥 종합</h2><p class="note"><span class="lg" style="border-color:var(--series-3);margin-left:0"></span>종가<span class="lg" style="border-color:var(--ma)"></span>200일 이동평균선</p>
     <svg id="c-ixic" height="200" tabindex="0" role="img" aria-label="나스닥 종합지수 종가 추이"></svg></div>
 
-  <div class="card chart"><h2>이 점수일 때 샀다면 — 1년 후 SPY</h2>
+  <div class="minis">
+    <div class="card chart"><h2>VIX</h2><p class="note">22 · 28 · 35 이상이면 +1 · +2 · +3점</p>
+      <svg id="c-vix" height="130" tabindex="0" role="img" aria-label="VIX 추이와 점수 기준선"></svg></div>
+    <div class="card chart"><h2>SPY RSI(14)</h2><p class="note">35 · 30 · 25 이하면 +1 · +2 · +3점</p>
+      <svg id="c-rsi" height="130" tabindex="0" role="img" aria-label="SPY RSI 추이와 점수 기준선"></svg></div>
+    <div class="card chart"><h2>SPY 1년 고점 대비 낙폭</h2><p class="note">−7% · −12% · −18% 이하면 +1 · +2 · +3점 (최저점이 4일 넘게 지났으면 감점)</p>
+      <svg id="c-dd" height="130" tabindex="0" role="img" aria-label="SPY 1년 낙폭 추이와 점수 기준선"></svg></div>
+    <div class="card chart"><h2>CNN Fear &amp; Greed</h2><p class="note">25 · 15 · 10 이하면 +1 · +2 · +3점 (2021년부터)</p>
+      <svg id="c-fg" height="130" tabindex="0" role="img" aria-label="CNN Fear and Greed 추이와 점수 기준선"></svg></div>
+  </div>
+
+  <div class="card chart"><h2 id="stats-title"></h2>
+    <div class="marks inl" id="horizon"><span>보유 기간:</span></div>
     <p class="note" id="stats-note"></p>
-    <div class="tablewrap"><table><thead><tr><th>점수 구간</th><th>해당 일수</th><th>1년 지난 날</th><th>1년 후 평균</th><th>승률</th><th>가장 좋았을 때</th><th>가장 나빴을 때</th><th>아직 1년 안 된 날</th></tr></thead><tbody id="stats"></tbody></table></div>
+    <div class="tablewrap"><table><thead><tr id="stats-head"></tr></thead><tbody id="stats"></tbody></table></div>
+  </div>
+
+  <div class="card chart"><h2>신호 발생 목록</h2>
+    <div class="tfilter"><label>기준: <select id="evmin">
+      <option value="3">3점 이상</option><option value="5" selected>5점 이상 (경계)</option><option value="8">8점 이상 (강력)</option></select></label>
+      <span id="evcount"></span></div>
+    <p class="note" id="ev-note"></p>
+    <div class="tablewrap"><table><thead><tr id="events-head"><th>시작일</th><th>마지막 날</th><th>일수</th><th>최고 점수 (날짜)</th><th>시작일 SPY</th><th>200일선</th><th>이후 1년 내 최대 하락</th><th>1년 후 SPY</th><th>1년 후 나스닥</th></tr></thead><tbody id="events"></tbody></table></div>
   </div>
 
   <details class="card" open><summary>날짜별 점수와 SPY 가격 (선택 기간, 최신순)</summary>
     <div class="tfilter"><label>표시할 날: <select id="minscore">
       <option value="0">전체</option><option value="1">점수 1점 이상</option><option value="3">3점 이상</option>
       <option value="5">5점 이상 (경계)</option><option value="8">8점 이상 (강력)</option></select></label>
-      <span id="tcount"></span> · 점수는 12점 만점(지표 4개 × 3점). 지표 데이터가 없는 날은 있는 지표만으로 12점 만점에 맞춰 비율 환산하고 * 로 표시. 1년 후 SPY는 그날 종가 대비 252거래일 뒤 종가의 등락률. 아직 1년이 안 된 날은 '진행 중'과 함께 최근 종가까지의 등락률을 표시.</div>
-    <div class="tablewrap"><table id="daily"><thead><tr><th>날짜</th><th>SPY 종가</th><th>1년 후 SPY</th><th>점수 (12점 만점)</th><th>단계</th><th>VIX</th><th>RSI</th><th>낙폭</th><th>F&amp;G</th></tr></thead><tbody id="tbody"></tbody></table></div>
+      <span id="tcount"></span> · 점수는 12점 만점(지표 4개 × 3점). 지표 데이터가 없는 날은 있는 지표만으로 12점 만점에 맞춰 비율 환산하고 * 로 표시. 1년 후 SPY·나스닥(종합지수)은 그날 종가 대비 252거래일 뒤 종가의 등락률. 아직 1년이 안 된 날은 '진행 중'과 함께 최근 종가까지의 등락률을 표시.</div>
+    <div class="tablewrap"><table id="daily"><thead><tr><th>날짜</th><th>SPY 종가</th><th>1년 후 SPY</th><th>1년 후 나스닥</th><th>점수 (12점 만점)</th><th>단계</th><th>VIX</th><th>RSI</th><th>낙폭</th><th>F&amp;G</th></tr></thead><tbody id="tbody"></tbody></table></div>
   </details>
   <details class="card about" style="margin-top:12px"><summary>데이터 기간과 계산 방법</summary>
     <h3>수집 기간</h3>
@@ -194,6 +221,7 @@ function main() {
       '200일 이동평균선은 지수 종가 200일의 단순 평균이라 1994년 11월 무렵부터 그려집니다.',
       '낙폭 점수에는 신선도 감점이 들어 있습니다. 최근 60거래일 최저점이 4~10일 전이면 −1, 그보다 오래됐으면 −2입니다.',
       '과거 Fear & Greed 값은 CNN이 지금 제공하는 기록이라, 당시 발표됐던 값과 다를 수 있습니다.',
+      '나스닥 수익률은 QQQ가 아니라 나스닥 종합지수 종가로 계산합니다. QQQ는 1999년에 상장돼 그 이전 기록이 없기 때문입니다.',
       '과거 성적이 앞으로의 수익을 보장하지 않습니다.',
     ].forEach(t => { const li = document.createElement('li'); li.textContent = t; $('about-notes').append(li); });
   })();
@@ -217,7 +245,14 @@ function main() {
     { id: 'c-score', key: 'total', color: 'var(--series-1)', score: true, name: '합산 점수' },
     { id: 'c-gspc', key: 'gspc', color: 'var(--series-2)', name: 'S&P 500', ma: true },
     { id: 'c-ixic', key: 'ixic', color: 'var(--series-3)', name: '나스닥 종합', ma: true },
+    // one small chart per indicator, with the three scoring thresholds (+1, +2, +3)
+    { id: 'c-vix', mini: true, vals: D.raw.vix, th: [22, 28, 35], fmt: v => v.toFixed(2) },
+    { id: 'c-rsi', mini: true, vals: D.raw.rsi, th: [35, 30, 25], fmt: v => v.toFixed(1) },
+    { id: 'c-dd', mini: true, vals: D.raw.drawdown.map(v => v == null ? null : v * 100), th: [-7, -12, -18], fmt: v => v.toFixed(1) + '%', unit: '%' },
+    { id: 'c-fg', mini: true, vals: D.raw.fear_greed, th: [25, 15, 10], fmt: v => v.toFixed(0) },
   ];
+  for (const c of CHARTS) { if (!c.vals) c.vals = D[c.key]; if (c.mini) c.color = 'var(--series-1)'; }
+  const TH_COLOR = ['var(--good)', 'var(--warning)', 'var(--critical)'];
   // 200-day simple moving average of the close (null until 200 days exist).
   const MA_DAYS = 200, MA = {};
   for (const c of CHARTS) if (c.ma) {
@@ -228,7 +263,11 @@ function main() {
       if (i >= MA_DAYS - 1 && cnt === MA_DAYS) out[i] = sum / MA_DAYS;
     }
     MA[c.key] = out;
+    const g = MA[c.key][last] == null ? null : (D[c.key][last] / MA[c.key][last] - 1) * 100;
+    if (g != null) $('t-' + c.key + '-m').textContent = `200일선보다 ${Math.abs(g).toFixed(1)}% ${g >= 0 ? '위' : '아래'}`;
   }
+  // true/false: S&P 500 close at or above its 200-day average; null while the average does not exist yet
+  const up200 = i => { const m = MA.gspc[i], v = D.gspc[i]; return m == null || v == null ? null : v >= m; };
   // Score bands that can be marked on all three charts as vertical lines.
   const BANDS = [['1~4점', 1, 5, 'var(--good)'], ['5~8점', 5, 9, 'var(--warning)'], ['9~12점', 9, 99, 'var(--critical)']];
   const bandOf = D.dates.map((_, i) => { const sc = s12(i); return sc ? BANDS.findIndex(([, lo, hi]) => sc.v >= lo && sc.v < hi) : -1; });
@@ -265,7 +304,7 @@ function main() {
   function draw(c) {
     const svg = $(c.id); svg.replaceChildren();
     const W = svg.clientWidth, H = +svg.getAttribute('height');
-    const pw = W - M.l - M.r, ph = H - M.t - M.b, vals = D[c.key];
+    const pw = W - M.l - M.r, ph = H - M.t - M.b, vals = c.vals;
     const x = i => M.l + (b === a ? pw / 2 : (i - a) / (b - a) * pw);
     let lo, hi, ticks;
     if (c.score) { lo = 0; hi = D.max_score; ticks = [0, 3, 5, 8, 12]; }
@@ -273,7 +312,8 @@ function main() {
       lo = Infinity; hi = -Infinity;
       for (let i = a; i <= b; i++) if (vals[i] != null) { lo = Math.min(lo, vals[i]); hi = Math.max(hi, vals[i]); }
       if (c.ma) for (let i = a; i <= b; i++) { const m = MA[c.key][i]; if (m != null) { lo = Math.min(lo, m); hi = Math.max(hi, m); } }
-      const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad; ticks = niceTicks(lo, hi, 5);
+      if (c.th) for (const t of c.th) { lo = Math.min(lo, t); hi = Math.max(hi, t); }
+      const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad; ticks = c.th || niceTicks(lo, hi, 5);
     }
     const y = v => M.t + (1 - (v - lo) / (hi - lo)) * ph;
     c.x = x; c.y = y; c.pw = pw;
@@ -282,10 +322,12 @@ function main() {
       svg.append(el('line', { x1: x(i), x2: x(i), y1: M.t, y2: M.t + ph, stroke: 'var(--grid)', 'stroke-width': 1 }));
       svg.append(el('text', { x: x(i), y: H - 6, 'text-anchor': 'middle', ...(isYear ? { 'font-weight': 700, style: 'fill: var(--text)' } : {}) }, label));
     }
-    for (const t of ticks) {
-      svg.append(el('line', { x1: M.l, x2: M.l + pw, y1: y(t), y2: y(t), stroke: 'var(--grid)', 'stroke-width': 1 }));
-      svg.append(el('text', { x: M.l + pw + 8, y: y(t) + 4 }, c.score ? (tierName[t] ? `${t} ${tierName[t]}` : t) : num(t, 0)));
-    }
+    let lastLabelY = null;
+    ticks.forEach((t, ti) => {
+      svg.append(el('line', { x1: M.l, x2: M.l + pw, y1: y(t), y2: y(t), 'stroke-width': 1, ...(c.th ? { stroke: TH_COLOR[ti], 'stroke-dasharray': '4 3' } : { stroke: 'var(--grid)' }) }));
+      if (c.th) { if (lastLabelY != null && Math.abs(y(t) - lastLabelY) < 12) return; lastLabelY = y(t); }   // skip labels that would collide
+      svg.append(el('text', { x: M.l + pw + 8, y: y(t) + 4 }, c.th ? `${t}${c.unit || ''} (+${ti + 1})` : c.score ? (tierName[t] ? `${t} ${tierName[t]}` : t) : num(t, 0)));
+    });
     svg.append(el('line', { x1: M.l + pw, x2: M.l + pw, y1: M.t, y2: M.t + ph, stroke: 'var(--axis)', 'stroke-width': 1 }));
     svg.append(el('line', { x1: M.l, x2: M.l + pw, y1: M.t + ph, y2: M.t + ph, stroke: 'var(--axis)', 'stroke-width': 1 }));
     if (c.score) {  // where four-indicator scoring starts
@@ -315,11 +357,12 @@ function main() {
       const v = vals[i]; if (v == null) { pen = false; continue; }
       d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; lastV = v;
     }
-    svg.append(el('path', { d, fill: 'none', stroke: c.color, 'stroke-width': b - a > 1500 ? 1.25 : 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    if (!d) svg.append(el('text', { x: M.l + pw / 2, y: M.t + ph / 2, 'text-anchor': 'middle' }, '이 기간에는 데이터가 없습니다'));
+    svg.append(el('path', { d, fill: 'none', stroke: c.color, 'stroke-width': b - a > 1500 ? 1.25 : c.mini ? 1.5 : 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
     if (lastV != null) {          // tag with the latest visible value on the price axis
       const ty = Math.max(M.t + 9, Math.min(M.t + ph - 9, y(lastV)));
       svg.append(el('rect', { x: M.l + pw + 1, y: ty - 9, width: M.r - 3, height: 18, rx: 3, fill: c.color }));
-      svg.append(el('text', { x: M.l + pw + 8, y: ty + 4, style: 'fill: #fff; font-weight: 600' }, c.score ? lastV : num(lastV)));
+      svg.append(el('text', { x: M.l + pw + 8, y: ty + 4, style: 'fill: #fff; font-weight: 600' }, c.fmt ? c.fmt(lastV) : c.score ? lastV : num(lastV)));
     }
     c.cross = el('g', { visibility: 'hidden' });
     c.cross.append(el('line', { y1: M.t, y2: M.t + ph, stroke: 'var(--text-2)', 'stroke-width': 1 }),
@@ -329,7 +372,7 @@ function main() {
   function setHover(i, px, py) {
     hover = i;
     for (const c of CHARTS) {
-      const v = D[c.key][i], X = c.x(i);
+      const v = c.vals[i], X = c.x(i);
       c.cross.setAttribute('visibility', 'visible');
       c.cross.firstChild.setAttribute('x1', X); c.cross.firstChild.setAttribute('x2', X);
       c.cross.lastChild.setAttribute('cx', X);
@@ -339,6 +382,7 @@ function main() {
     const tip = $('tip'); tip.replaceChildren();
     const date = document.createElement('div'); date.className = 'date'; date.textContent = D.dates[i]; tip.append(date);
     for (const c of CHARTS) {
+      if (c.mini) continue;
       const row = document.createElement('div'); row.className = 'row';
       const key = document.createElement('span'); key.className = 'key'; key.style.borderColor = c.color;
       const val = document.createElement('b'), lab = document.createElement('span'); lab.className = 'l';
@@ -394,28 +438,96 @@ function main() {
       const r = svg.getBoundingClientRect(); setHover(i, r.left + c.x(i), r.top + 20);
     });
   }
-  // SPY return 252 trading days later (same definition as the Telegram 1-year stats).
-  const fwd1y = i => { const open = i + 252 > last, r = (D.spy[open ? last : i + 252] / D.spy[i] - 1) * 100, t = (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%'; return open ? `진행 중 (${t})` : t; };
-  // Buy-at-score stats for the selected period (every day in the score band, SPY 252 trading days later).
-  function renderStats() {
-    const pct = r => (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%';
-    const rows = BANDS;
-    $('stats').replaceChildren();
-    for (const [label, min, max] of rows) {
-      let n = 0, sum = 0, win = 0, best = -Infinity, worst = Infinity, open = 0, openSum = 0;
-      for (let i = a; i <= b; i++) {
-        const sc = s12(i); if (!sc || sc.v < min || sc.v >= max || D.spy[i] == null) continue;
-        if (i + 252 > last) { open++; openSum += (D.spy[last] / D.spy[i] - 1) * 100; continue; }   // 1 year not up yet
-        const r = (D.spy[i + 252] / D.spy[i] - 1) * 100; n++; sum += r; if (r > 0) win++; best = Math.max(best, r); worst = Math.min(worst, r);
-      }
-      const tr = document.createElement('tr');
-      [label, (n + open).toLocaleString() + '일',
-       ...(n ? [n.toLocaleString() + '일', pct(sum / n), (win / n * 100).toFixed(0) + '%', pct(best), pct(worst)] : ['0일', '–', '–', '–', '–']),
-       open ? `${open}일 · 현재까지 평균 ${pct(openSum / open)}` : '–']
-        .forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.append(td); });
-      $('stats').append(tr);
+  const pct = r => (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(1) + '%';
+  // Return 252 trading days later; while the year is not up yet, the return so far.
+  const fwd1y = (arr, i) => {
+    const open = i + 252 > last, p0 = arr[i], p1 = arr[open ? last : i + 252];
+    if (p0 == null || p1 == null) return '–';
+    const t = pct((p1 / p0 - 1) * 100); return open ? `진행 중 (${t})` : t;
+  };
+  // Deepest SPY close within h trading days after day i, relative to that day's close (0 or negative).
+  const waCache = {};
+  function worstAfter(h) {
+    if (waCache[h]) return waCache[h];
+    const out = new Float64Array(N);
+    for (let i = 0; i < N; i++) {
+      const p = D.spy[i]; let m = p; const e = Math.min(last, i + h);
+      for (let j = i + 1; j <= e; j++) { const v = D.spy[j]; if (v != null && v < m) m = v; }
+      out[i] = p ? (m / p - 1) * 100 : 0;
     }
-    $('stats-note').textContent = `조회 기간(${D.dates[a]} ~ ${D.dates[b]})에 점수가 그 구간이었던 모든 날에 SPY를 종가로 샀다고 가정. 1년 후 평균·승률은 252거래일이 지난 날만 계산하고, 아직 1년이 안 된 날은 맨 오른쪽에 ${D.dates[last]} 종가까지의 수익률로 따로 표시.`;
+    return waCache[h] = out;
+  }
+  // Buy-at-score stats for the selected period, split by whether the S&P 500 was above its 200-day line.
+  const HORIZONS = [['1개월', 21], ['3개월', 63], ['6개월', 126], ['1년', 252]];
+  let hz = 3;
+  HORIZONS.forEach(([label], k) => {
+    const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = label;
+    btn.setAttribute('aria-pressed', k === hz);
+    btn.onclick = () => { hz = k; document.querySelectorAll('#horizon button').forEach(x => x.setAttribute('aria-pressed', x === btn)); renderStats(); };
+    $('horizon').append(btn);
+  });
+  const TREND = ['전체', '200일선 위', '200일선 아래'];
+  function renderStats() {
+    const [hl, h] = HORIZONS[hz], wa = worstAfter(h);
+    const mk = () => ({ n: 0, sum: 0, win: 0, best: -Infinity, worst: Infinity, qn: 0, qsum: 0, qwin: 0, dd: 0, ddw: 0, open: 0, openSum: 0 });
+    const acc = BANDS.map(() => [mk(), mk(), mk()]);
+    for (let i = a; i <= b; i++) {
+      const k = bandOf[i]; if (k < 0 || D.spy[i] == null) continue;
+      const u = up200(i), ts = u == null ? [0] : [0, u ? 1 : 2], open = i + h > last;
+      const r = (D.spy[open ? last : i + h] / D.spy[i] - 1) * 100;
+      const q = !open && D.ixic[i] != null && D.ixic[i + h] != null ? (D.ixic[i + h] / D.ixic[i] - 1) * 100 : null;
+      for (const t of ts) {
+        const s = acc[k][t];
+        if (open) { s.open++; s.openSum += r; continue; }
+        s.n++; s.sum += r; if (r > 0) s.win++; s.best = Math.max(s.best, r); s.worst = Math.min(s.worst, r);
+        s.dd += wa[i]; s.ddw = Math.min(s.ddw, wa[i]);
+        if (q != null) { s.qn++; s.qsum += q; if (q > 0) s.qwin++; }
+      }
+    }
+    $('stats-title').textContent = `이 점수일 때 샀다면 — ${hl} 후`;
+    $('stats-head').replaceChildren(...['구간', 'S&P 500 추세', '일수', `${hl} 지난 날`, 'SPY 평균', '승률', '나스닥 평균', '승률', 'SPY 최고 / 최저', '최대 하락 평균 / 최악', `${hl} 안 된 날`]
+      .map(t => { const th = document.createElement('th'); th.textContent = t; return th; }));
+    $('stats').replaceChildren();
+    BANDS.forEach(([label], k) => acc[k].forEach((s, t) => {
+      const tr = document.createElement('tr'); if (t === 0) tr.className = 'first';
+      [t === 0 ? label : '', TREND[t], (s.n + s.open).toLocaleString() + '일', s.n.toLocaleString() + '일',
+       ...(s.n ? [pct(s.sum / s.n), (s.win / s.n * 100).toFixed(0) + '%',
+                  s.qn ? pct(s.qsum / s.qn) : '–', s.qn ? (s.qwin / s.qn * 100).toFixed(0) + '%' : '–',
+                  `${pct(s.best)} / ${pct(s.worst)}`, `${pct(s.dd / s.n)} / ${pct(s.ddw)}`] : ['–', '–', '–', '–', '–', '–']),
+       s.open ? `${s.open}일 · 현재 ${pct(s.openSum / s.open)}` : '–']
+        .forEach(x => { const td = document.createElement('td'); td.textContent = x; tr.append(td); });
+      $('stats').append(tr);
+    }));
+    $('stats-note').textContent = `조회 기간(${D.dates[a]} ~ ${D.dates[b]})에 점수가 그 구간이었던 모든 날에 종가로 샀다고 가정. 평균·승률은 ${h}거래일(${hl})이 지난 날만 계산. "200일선 위/아래"는 그날 S&P 500 종가가 200일 이동평균선 위였는지 아래였는지. 맨 오른쪽은 아직 그 기간이 안 지난 날의 수와 최근 종가까지의 평균 수익률. "최대 하락"은 산 날부터 ${hl} 안에 SPY 종가가 가장 낮았던 지점까지의 하락률. 나스닥은 나스닥 종합지수 기준.`;
+  }
+  // Signal events: runs of days at or above a score, merged when the gap is 10 trading days or less.
+  const S = D.dates.map((_, i) => { const sc = s12(i); return sc ? sc.v : null; });
+  const EV_GAP = 10, evCache = {};
+  function events(min) {
+    if (evCache[min]) return evCache[min];
+    const out = []; let cur = null;
+    for (let i = 0; i < N; i++) {
+      if (S[i] == null || S[i] < min) continue;
+      if (cur && i - cur.end <= EV_GAP + 1) { cur.end = i; cur.days++; if (S[i] > cur.peak) { cur.peak = S[i]; cur.peakAt = i; } }
+      else out.push(cur = { start: i, end: i, days: 1, peak: S[i], peakAt: i });
+    }
+    return evCache[min] = out;
+  }
+  function renderEvents() {
+    const min = +$('evmin').value, wa = worstAfter(252), tb = $('events'); tb.replaceChildren();
+    const list = events(min).filter(e => e.end >= a && e.start <= b).reverse();
+    let n = 0, sum = 0, win = 0;
+    for (const e of list) {
+      const i = e.start, u = up200(i), tr = document.createElement('tr');
+      if (i + 252 <= last) { const r = (D.spy[i + 252] / D.spy[i] - 1) * 100; n++; sum += r; if (r > 0) win++; }
+      [D.dates[i], D.dates[e.end], e.days + '일', `${Number.isInteger(e.peak) ? e.peak : e.peak.toFixed(1)}${D.five[e.peakAt] ? '' : '*'} (${D.dates[e.peakAt]})`,
+       '$' + num(D.spy[i]), u == null ? '–' : u ? '위' : '아래', pct(wa[i]), fwd1y(D.spy, i), fwd1y(D.ixic, i)]
+        .forEach(x => { const td = document.createElement('td'); td.textContent = x; tr.append(td); });
+      tb.append(tr);
+    }
+    if (!list.length) { const tr = document.createElement('tr'), td = document.createElement('td'); td.colSpan = 9; td.className = 'empty'; td.textContent = '조회 기간에 해당하는 신호가 없습니다. 기간을 넓혀 보세요.'; tr.append(td); tb.append(tr); }
+    $('evcount').textContent = `· ${list.length}건` + (n ? ` · 시작일에 샀다면 1년 후 SPY 평균 ${pct(sum / n)}, 승률 ${(win / n * 100).toFixed(0)}% (1년 지난 ${n}건)` : '');
+    $('ev-note').textContent = `점수가 ${min}점 이상이었던 날들을 하나의 신호로 묶었습니다. 사이가 ${EV_GAP}거래일 이하로 끊긴 경우는 같은 신호로 봅니다. 200일선·수익률·최대 하락은 모두 시작일 종가 기준이고, 최신순입니다.`;
   }
   function renderTable() {
     const tb = $('tbody'); tb.replaceChildren();
@@ -425,7 +537,7 @@ function main() {
       match++; if (shown >= CAP) continue; shown++;
       const tr = document.createElement('tr');
       const sub = k => D.sub[k][i] == null ? '없음' : `${rawFmt(k, D.raw[k][i])} (+${D.sub[k][i]})`;
-      [D.dates[i], '$' + num(D.spy[i]), fwd1y(i), s12txt(i), `${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}`, ...INDS.map(([k]) => sub(k))]
+      [D.dates[i], '$' + num(D.spy[i]), fwd1y(D.spy, i), fwd1y(D.ixic, i), s12txt(i), `${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}`, ...INDS.map(([k]) => sub(k))]
         .forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.append(td); });
       tb.append(tr);
     }
@@ -451,13 +563,13 @@ function main() {
     document.querySelectorAll('#filters button').forEach(x => x.setAttribute('aria-pressed', false));
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => { syncDates(); CHARTS.forEach(draw); });
-    clearTimeout(tableTimer); tableTimer = setTimeout(() => { renderStats(); renderTable(); }, 250);
+    clearTimeout(tableTimer); tableTimer = setTimeout(() => { renderStats(); renderEvents(); renderTable(); }, 250);
   }
   function render() {
     syncDates();
-    CHARTS.forEach(draw); renderStats(); renderTable();
+    CHARTS.forEach(draw); renderStats(); renderEvents(); renderTable();
   }
-  $('minscore').onchange = renderTable;
+  $('minscore').onchange = renderTable; $('evmin').onchange = renderEvents;
   render();
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { hideTip(); render(); }, 100); });
 }
