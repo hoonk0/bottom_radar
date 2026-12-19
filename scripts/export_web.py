@@ -1,6 +1,6 @@
 """Export daily score + index history for the web dashboard (web/index.html).
 
-Replays the live scoring rules on every trading day since 2008 (src.analysis.daily_scores)
+Replays the live scoring rules on every trading day since 1994 (src.analysis.daily_scores)
 and writes web/data.js. Read-only towards the rest of the project: no state, no Telegram.
 
     python -m scripts.export_web
@@ -27,7 +27,7 @@ from src.fetchers.seibro import fetch_us_stock_flows  # noqa: E402
 from src.indicators import score as score_mod  # noqa: E402
 
 OUT_PATH = ROOT / "web" / "data.js"
-START = "2008-01-01"
+START = "1994-02-01"  # SPY starts 1993; the 252-day drawdown window needs a year
 INDEXES = {"gspc": "^GSPC", "ixic": "^IXIC"}  # S&P 500, Nasdaq Composite
 RAW_DECIMALS = {"vix": 2, "rsi": 1, "drawdown": 4, "fear_greed": 0, "aaii": 4}
 
@@ -46,7 +46,7 @@ def _clean(series: pd.Series, decimals: int | None = None) -> list:
 
 
 def build() -> dict:
-    data = fetch_all(2008, datetime.now().year, log=lambda *_: None)
+    data = fetch_all(1994, datetime.now().year, log=lambda *_: None)
     scores = daily_scores(data, start=START)
     idx = scores.index
 
@@ -70,7 +70,7 @@ def build() -> dict:
 
     indexes = {}
     for key, ticker in INDEXES.items():
-        h = yf.Ticker(ticker).history(start="2007-12-01", auto_adjust=False)["Close"].dropna()
+        h = yf.Ticker(ticker).history(start="1993-12-01", auto_adjust=False)["Close"].dropna()
         h.index = pd.DatetimeIndex(h.index.tz_localize(None)).normalize()
         indexes[key] = _clean(h.reindex(idx), 2)
 
@@ -94,6 +94,7 @@ def build() -> dict:
         "max_score": score_mod.MAX_SCORE,
         "dates": [d.strftime("%Y-%m-%d") for d in idx],
         "total": total.tolist(),
+        "spy": _clean(data["spy"].reindex(idx), 2),
         "level": levels,
         "five": [bool(b) for b in has_all],
         "sub": {k: _clean(scores[k]) for k in INDICATOR_ORDER},

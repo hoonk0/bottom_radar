@@ -64,7 +64,10 @@
   summary { cursor: pointer; color: var(--text-2); padding: 6px 0; }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   th, td { text-align: right; padding: 4px 10px; border-bottom: 1px solid var(--grid); }
-  th:first-child, td:first-child, th:nth-child(3), td:nth-child(3) { text-align: left; }
+  th:first-child, td:first-child, th:nth-child(4), td:nth-child(4) { text-align: left; }
+  .tablewrap { overflow-x: auto; }
+  .tfilter { margin: 4px 0 10px; color: var(--text-2); }
+  .tfilter select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
   th { color: var(--text-2); font-weight: 500; }
   .foot { color: var(--text-2); font-size: 12.5px; margin-top: 20px; }
   .warn { color: var(--text); background: color-mix(in srgb, var(--warning) 18%, var(--surface));
@@ -99,8 +102,12 @@
     <p class="note"><span id="kr-unit"></span> · <span style="color:var(--series-1)">■</span> 위(+) 순매수 · <span style="color:var(--neg)">■</span> 아래(−) 순매도 · 한국예탁결제원 결제일 기준이라 실제 매매보다 1~2일 늦음</p>
     <svg id="c-kr" height="200" tabindex="0" role="img" aria-label="한국 개인투자자의 미국 주식 순매수 금액 추이"></svg></div>
 
-  <details class="card"><summary>표로 보기 (선택 기간, 최신순 최대 300일)</summary>
-    <table><thead><tr><th>날짜</th><th>점수</th><th>단계</th><th>S&amp;P 500</th><th>나스닥</th><th>서학개미 순매수</th></tr></thead><tbody id="tbody"></tbody></table>
+  <details class="card" open><summary>날짜별 점수와 SPY 가격 (선택 기간, 최신순)</summary>
+    <div class="tfilter"><label>표시할 날: <select id="minscore">
+      <option value="0">전체</option><option value="1">점수 1점 이상</option><option value="3">3점 이상</option>
+      <option value="5">5점 이상</option><option value="8">8점 이상</option></select></label>
+      <span id="tcount"></span> · 점수는 12점 만점(지표 4개 × 3점). 지표 데이터가 없는 날은 있는 지표만으로 12점 만점에 맞춰 비율 환산하고 * 로 표시.</div>
+    <div class="tablewrap"><table><thead><tr><th>날짜</th><th>SPY 종가</th><th>점수 (12점 만점)</th><th>단계</th><th>VIX</th><th>RSI</th><th>낙폭</th><th>F&amp;G</th><th>서학개미 순매수</th></tr></thead><tbody id="tbody"></tbody></table></div>
   </details>
   <p class="foot" id="foot"></p>
 </main>
@@ -125,10 +132,13 @@
   const el = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
 
   // ---- tiles ----
-  $('asof').textContent = `${D.dates[last]} 미국장 마감 기준 · 2008년부터 ${N.toLocaleString()}거래일`;
+  $('asof').textContent = `${D.dates[last]} 미국장 마감 기준 · ${D.dates[0].slice(0, 4)}년부터 ${N.toLocaleString()}거래일`;
+  // 12-point score: plain sum of the indicators that have data, scaled to 12 by ratio.
+  const s12 = i => { let sum = 0, n = 0; for (const [k] of INDS) { const v = D.sub[k][i]; if (v != null) { sum += v; n++; } } return n ? { v: sum * 12 / (3 * n), full: n === INDS.length, n } : null; };
+  const s12txt = i => { const s = s12(i); return s ? (Number.isInteger(s.v) ? s.v : s.v.toFixed(1)) + (s.full ? '' : '*') : '–'; };
   $('t-score').innerHTML = ''; $('t-score').append(String(D.total[last]), Object.assign(document.createElement('small'), { textContent: ' / ' + D.max_score }));
   const lv = LEVEL[D.level[last]];
-  $('t-level').textContent = `${lv[1]} ${lv[0]} (${D.level[last].toUpperCase()})`;
+  $('t-level').textContent = `${lv[1]} ${lv[0]} (${D.level[last].toUpperCase()}) · 12점 만점 기준 ${s12txt(last)}점`;
   for (const k of ['gspc', 'ixic']) {
     const a = D[k][last], b = D[k][last - 1];
     $('t-' + k).textContent = num(a);
@@ -297,7 +307,7 @@
         lab.textContent = c.name; row.append(key, val, lab); tip.append(row); continue;
       }
       const v = D[c.key][i];
-      val.textContent = c.step ? `${v} / ${D.max_score}  ${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}` : num(v);
+      val.textContent = c.step ? `${v} / ${D.max_score}  ${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]} (12점 만점 ${s12txt(i)})` : num(v);
       lab.textContent = c.name; row.append(key, val, lab); tip.append(row);
     }
     const extra = document.createElement('div'); extra.className = 'extra';
@@ -328,17 +338,23 @@
   }
   function renderTable() {
     const tb = $('tbody'); tb.replaceChildren();
-    for (let i = b; i >= a && i > b - 300; i--) {
+    const min = +$('minscore').value, CAP = 1000; let shown = 0, match = 0;
+    for (let i = b; i >= a; i--) {
+      const s = s12(i); if (min > 0 && (!s || s.v < min)) continue;
+      match++; if (shown >= CAP) continue; shown++;
       const tr = document.createElement('tr');
-      [D.dates[i], D.total[i] + (D.five[i] ? '' : '*'), `${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}`, num(D.gspc[i]), num(D.ixic[i]), usd(krNet(i), true)]
+      const sub = k => D.sub[k][i] == null ? '없음' : `${rawFmt(k, D.raw[k][i])} (+${D.sub[k][i]})`;
+      [D.dates[i], '$' + num(D.spy[i]), s12txt(i), `${LEVEL[D.level[i]][1]} ${LEVEL[D.level[i]][0]}`, ...INDS.map(([k]) => sub(k)), usd(krNet(i), true)]
         .forEach(t => { const td = document.createElement('td'); td.textContent = t; tr.append(td); });
       tb.append(tr);
     }
+    $('tcount').textContent = `${match.toLocaleString()}일` + (match > shown ? ` 중 최신 ${shown}일 표시` : '');
   }
   function render() {
     $('range').textContent = `${D.dates[a]} ~ ${D.dates[b]}`;
     CHARTS.forEach(c => c.bars ? drawBars(c) : draw(c)); renderTable();
   }
+  $('minscore').onchange = renderTable;
   render();
   let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { hideTip(); render(); }, 100); });
 })();
